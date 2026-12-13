@@ -15,7 +15,7 @@ export function queues(s,items,track,now=Date.now()){
  due.sort((a,b)=>b.err-a.err||a.due-b.due)
  let done=new Set(s.logs.filter(l=>l.new&&l.day===day(now)&&l.track===track).map(l=>l.id)).size
  let pool=items.filter(u=>!s.skip[u.id]&&!seen.has(u.id))
- return {done,due,pool,left:Math.min(pool.length,Math.max(0,s[track]-done))}
+ return {done,due,pool,left:track==='v'&&s.wordLimit!=='fixed'?pool.length:Math.min(pool.length,Math.max(0,s[track]-done))}
 }
 let db
 export function connect(){
@@ -63,4 +63,17 @@ export function valid(s){
 export function groupSchedule(base,ret,lowest=4,when=new Date()){
  const a=scheduler(base,ret,when)
  return Object.fromEntries([1,2,3,4].map(r=>[r,a[Math.min(lowest,r)]]))
+}
+
+export function clearStored(kind,keep){
+ if(!['learning','allAudio','oldAudio'].includes(kind))throw Error('未知操作')
+ return new Promise((ok,no)=>{
+ const tx=db.transaction(kind==='learning'?['data','log']:['sounds'],'readwrite')
+ tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error)
+ if(kind==='learning'){tx.objectStore('data').clear();tx.objectStore('log').clear();return}
+ const bank=tx.objectStore('sounds')
+ if(kind==='allAudio'){bank.clear();return}
+ const keys=bank.getAllKeys()
+ keys.onsuccess=()=>{for(const key of keys.result)if(!keep.includes(key))bank.delete(key)}
+ })
 }

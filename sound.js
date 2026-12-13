@@ -102,11 +102,12 @@ export function warm(){
   if(atlas.index[key])prepare(key).catch(()=>{})
  }
 }
-function session(){
- try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+function session(type='playback'){
+ try{if(navigator.audioSession)navigator.audioSession.type=type}catch{}
 }
 export function stop(){
  seq++
+ session('auto')
  cancel?.();cancel=null
  if(current){current.pause();current=null}
  if(source){try{source.stop()}catch{}source=null}
@@ -114,7 +115,7 @@ export function stop(){
 }
 export function rate(speed){
  if(current)current.playbackRate=speed
- if(source)source.playbackRate.value=speed
+
 }
 function native(c,s,player){
  const a=current=player||c.el
@@ -138,17 +139,46 @@ function native(c,s,player){
   try{a.play()?.catch(e=>{if(cancel===abort)done(e)})}catch(e){done(e)}
  })
 }
-async function fallback(c,s,turn){
+function resume(){
+ try{
  if(!ctx||ctx.state==='closed')ctx=new (window.AudioContext||window.webkitAudioContext)()
- await Promise.race([ctx.resume(),new Promise((_,no)=>setTimeout(()=>no(Error('音频会话被暂停，请再点一次')),1600))])
+ return Promise.race([ctx.resume().then(()=>ctx.state==='running'),new Promise(ok=>setTimeout(()=>ok(false),800))]).catch(()=>false)
+ }catch{return Promise.resolve(false)}
+}
+async function effect(c,turn){
  const buf=await ctx.decodeAudioData(c.data.slice(0))
  if(turn!==seq)return
- source=ctx.createBufferSource();source.buffer=buf;source.playbackRate.value=s.speed;source.connect(ctx.destination)
- await new Promise(done=>{source.onended=done;source.start(0)})
+ if(ctx.state!=='running')throw Error('音效暂停')
+ const node=source=ctx.createBufferSource()
+ node.buffer=buf;node.connect(ctx.destination)
+ await new Promise((ok,no)=>{
+ let timer
+ function finish(err){
+  node.onended=null;clearTimeout(timer)
+  if(source===node)source=null
+  if(cancel===abort)cancel=null
+  node.disconnect()
+  if(err)no(err);else ok()
+ }
+ const abort=()=>{try{node.stop()}catch{}finish()}
+ cancel=abort
+ node.onended=()=>finish()
+ timer=setTimeout(()=>finish(Error('播放中断')),buf.duration*1000+1800)
+ try{node.start(0)}catch(e){finish(e)}
+ })
+}
+export async function refreshSaved(){
+ stop()
+ for(const c of clips.values())URL.revokeObjectURL(c.url)
+ clips.clear();mem.clear()
+ saved=new Set(await read('sounds',undefined,'getAllKeys'))
 }
 export async function play(list,s){
  document.querySelector('#probe')?.pause()
- stop();session()
+ stop()
+ const short=s.player!=='media'&&s.speed===1&&list.length===1
+ session(short?'transient':'playback')
+ const ready=short?resume():null
  let turn=seq,player
  try{
  for(const key of list){
@@ -157,11 +187,20 @@ export async function play(list,s){
   buttons.forEach(b=>b.classList.add('playing'))
   const c=clips.get(key)||await prepare(key)
   if(turn!==seq)return
+  let played=false
+  if(short&&await ready&&turn===seq){
+   try{await effect(c,turn);played=true}catch{}
+  }
+  if(turn!==seq)return
+  if(!played){
+  session()
   try{await native(c,s,player);player=current}
   catch(e){
    if(turn!==seq)return
    if(e.name==='NotAllowedError')throw Error('发音已就绪，请再点一次播放')
-   await fallback(c,s,turn)
+   if(short||s.speed!==1||!await resume())throw e
+   if(turn===seq)await effect(c,turn)
+  }
   }
   if(turn!==seq)return
   buttons.forEach(b=>b.classList.remove('playing'))
@@ -169,7 +208,7 @@ export async function play(list,s){
  }catch(e){
  if(turn!==seq)return
  stop();cb(navigator.onLine?'播放失败 · '+e.message:'请检查是否已下载对应音频 · '+e.message)
- }
+ }finally{if(turn===seq)session('auto')}
 }
 export async function probe(){
  const a=document.querySelector('#probe'),msg=document.querySelector('#probeMsg')
@@ -181,6 +220,7 @@ export async function probe(){
  if(probeURL)URL.revokeObjectURL(probeURL)
  probeURL=URL.createObjectURL(new Blob([c.raw],{type:'audio/mpeg'}))
  a.onplay=()=>{stop();session()}
+ a.onpause=()=>session('auto')
  a.onplaying=()=>msg.textContent='正在播放 chance'
  a.onended=()=>msg.textContent='播放已结束。若仍无声，请检查媒体音量与音频输出设备。'
  a.onerror=()=>msg.textContent='系统播放错误 '+a.error?.code
@@ -188,4 +228,3 @@ export async function probe(){
  msg.textContent='chance · '+(saved.has(atlas.packs.nouns.path)?'名词包已下载':'在线音频')+' · 点击下方播放'
  }catch(e){msg.textContent='试听载入失败 · '+e.message}
 }
-

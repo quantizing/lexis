@@ -351,3 +351,33 @@ body.dark.blue{--bg:#17212b;--ink:#ecf4ff;--muted:#a9bbd0;--green:#98c7f4;--fog:
 body.dark,body.sand,body.blue{--nav:var(--bg)}
 .exercise .bodyq h2{font-family:var(--latin);font-weight:580}
 .reading .review .heading,.reading .review .bodyq{overflow-wrap:anywhere}
+
+/* Study and word entry */
+.storage .bytes{font-size:clamp(34px,8vw,52px);letter-spacing:-.045em;font-weight:600;margin-bottom:15px}
+.storage .item b{font-variant-numeric:tabular-nums;font-size:15px;font-weight:500}
+.storage .rel{margin:0;border-bottom:1px solid var(--line);min-height:52px}
+.danger{color:#a83e31}
+.dark .danger{color:#ffa797}
+.daily .training{display:inline-flex;gap:6px;align-items:center;padding:0 9px;font-size:14px}
+.daily .training .ico{width:18px}
+.reading:before{background:radial-gradient(ellipse at 90% 69%,var(--tide),transparent 62%),linear-gradient(158deg,var(--bg) 22%,var(--fog) 80%)}
+.reading .shore{opacity:.36;height:27svh}
+.reading .review .solution,.reading .focus{padding-top:clamp(28px,7.5svh,80px)}
+.wordhead h1{font-size:min(var(--word),52px);letter-spacing:-.035em}
+.wordhead .phon{margin-top:1px;font-size:16px}
+.wordreview .gloss{margin-top:10px;font-size:19px}
+.solution .spoken{margin-top:26px}
+.solution .spoken [lang=en]{font-size:20px}
+.phrasing{margin:22px 0 4px;border-top:1px solid color-mix(in srgb,var(--muted) 22%,transparent);padding:15px 0 0;line-height:1.7;color:var(--ink);font-size:15px}
+.extras{display:flex;justify-content:space-between;gap:12px;margin-top:12px}
+.extras .link{font-size:14px}
+.reading .grading{background:color-mix(in srgb,var(--fog) 96%,var(--bg))}
+.lookupPage .lookup{position:relative}
+.lookup .entryTools{margin-left:44px;height:44px}
+.lookup .goBack{position:absolute;top:var(--edge);left:var(--gutter)}
+.lookup .entryTools small{line-height:1.4}
+.lookup .entryTools>div{display:flex;flex-shrink:0}
+.lookupPage .lookup .heading{margin-top:35px}
+.lookupPage .lookup .example,.lookupPage .lookup details,.lookupPage .lookup .sense{border-color:color-mix(in srgb,var(--muted) 20%,transparent)}
+.lookupPage nav{background:var(--fog)!important}
+@media(max-width:350px){.daily .training .ico{display:none}.daily .training{padding-inline:6px}.lookup .entryTools small{font-size:11px}.extras .link{font-size:13px}}
