@@ -1,1 +1,1 @@
-# lexis
+Lexis — Vocabulary and grammar practice. Open https://quantizing.github.io/lexis/ and use the offline settings to download speech packs. Personal progress stays in IndexedDB on your device. See guide.html for credits and backup instructions.
