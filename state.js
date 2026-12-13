@@ -13,9 +13,9 @@ export function queues(s,items,track,now=Date.now()){
   if(!s.skip[id]&& +new Date(c.due)<=now)due.push({id,mode,due:+new Date(c.due),err:s.errors[k]||0})
  }
  due.sort((a,b)=>b.err-a.err||a.due-b.due)
- let done=new Set(s.logs.filter(l=>l.new&&l.day===day(now)&&l.track===track).map(l=>l.id)).size
+ let done=new Set(s.logs.filter(l=>l.new&&l.day===day(now)&&byId.has(l.id)).map(l=>l.id)).size
  let pool=items.filter(u=>!s.skip[u.id]&&!seen.has(u.id))
- return {done,due,pool,left:track==='v'&&s.wordLimit!=='fixed'?pool.length:Math.min(pool.length,Math.max(0,s[track]-done))}
+ return {done,due,pool,left:track==='p'||track==='v'&&s.wordLimit!=='fixed'?pool.length:Math.min(pool.length,Math.max(0,s[track]-done))}
 }
 let db
 export function connect(){

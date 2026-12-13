@@ -5,6 +5,8 @@ import * as audio from './sound.js'
 const $=x=>document.querySelector(x), app=$('#app'), sheet=$('#sheet'), media=matchMedia('(prefers-color-scheme:dark)')
 const esc=t=>String(t??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
 const paths={
+p:'M4 4h16v12H9l-5 4V4Zm4 4h8m-8 4h5',
+train:'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5m-5 0 8-8m-3 0h3v3',
 back:'M20 12H4m7-7-7 7 7 7',down:'M5 9l7 7 7-7',
 voice:'M3 11v2m4-6v10m5-14v18m5-14v10m4-6v2',
 v:'M3 5q5-2 9 1v15q-4-3-9-1ZM21 5q-5-2-9 1v15q4-3 9-1Z',
@@ -25,14 +27,14 @@ const btn=(a,label,cl='',title='')=>'<button class="'+cl+'" data-a="'+esc(a)+'" 
 const ib=(a,ic,label,cl='')=>btn(a,icon(ic),'ib '+cl,label)
 const play=id=>id?ib('play:'+id,'play','播放发音','speak'):''
 const select=(id,opts,value)=>'<select id="'+id+'">'+Object.entries(opts).map(([k,v])=>'<option value="'+esc(k)+'" '+(k==value?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>'
-const labels={v:'单词',g:'语法',lib:'知识库',me:'我的'},types={word:'单词',phrase:'固定搭配',core:'核心语法',compare:'语法辨析',pattern:'实用句型',myv:'自建单词',myg:'自建语法'}
+const labels={g:'语法',p:'句型',train:'训练',lib:'知识库',me:'我的',v:'单词'},types={word:'单词',phrase:'固定搭配',core:'核心语法',compare:'语法辨析',pattern:'实用句型',myv:'自建单词',myg:'自建语法'}
 const modes={meaning:'英译中',active:'中译英',hear:'声音识别',spell:'听写拼写',blank:'例句填空',recall:'结构回忆',gap:'结构填空',choice:'语法辨析',rewrite:'句子变形',correct:'错误纠正',translate:'主动构句'}
 const ratings=['','忘记了','困难','记得','熟练']
 const note=(s)=>'<p class="muted">'+esc(s)+'</p>',unique=a=>[...new Set(a)]
-let s,D,A,U,W,E,T,tab='v',track='v',page='study',queue='new',cur,special,focusId,back='lib',hidden=false,timer,loading=false,offline='正在检查离线资源',pending,month=new Date(),historyDay='',limit=35,form={q:'',kind:'',level:'',chapter:'',state:''},libTop=0
+let s,D,A,U,W,E,T,tab='g',track='g',page='study',queue='new',cur,special,focusId,back='lib',hidden=false,timer,loading=false,offline='正在检查离线资源',pending,month=new Date(),historyDay='',limit=35,form={q:'',kind:'',level:'',chapter:'',state:''},libTop=0
 function toast(t){let n=$('#toast');if(sheet.open){let status=sheet.querySelector('[role=status]')||sheet.appendChild(document.createElement('p'));status.setAttribute('role','status');status.textContent=t;return}n.textContent=t;n.className='on';clearTimeout(timer);timer=setTimeout(()=>n.className='',3200)}
 function show(title,body){sheet.innerHTML='<div class="row"><h2>'+esc(title)+'</h2>'+ib('close','close','关闭')+'</div>'+body;if(!sheet.open)sheet.showModal();sheet.scrollTop=0}
-const tier=u=>['word','phrase','myv'].includes(u.kind)?'v':'g'
+const tier=u=>u.kind==='pattern'?'p':['word','phrase','myv'].includes(u.kind)?'v':'g'
 const first=['w-wonder-1','w-available-1','w-chance-1','p-figure-out-1','w-get-2','w-actually-1','w-suggest-1','w-appointment-1','p-pick-up-1','w-recently-1','g07','c01','p01','g08','p02','c02']
 function order(){
  U={...D.units,...s.custom}
@@ -41,14 +43,14 @@ function order(){
  for(let a of Object.values(buckets))a.sort((x,y)=>(W[x.wid]?.ids.indexOf(x.id)||0)-(W[y.wid]?.ids.indexOf(y.id)||0))
  let all=first.map(id=>U[id]).filter(Boolean)
  while(Object.values(buckets).some(a=>a.length))for(let a of Object.values(buckets))if(a.length)all.push(a.shift())
- return unique(all)
+ return unique(all).sort((a,b)=>Number(tier(a)==='v')-Number(tier(b)==='v'))
 }
 let sorted
 const suspended=new Map()
 const list=t=>sorted.filter(u=>tier(u)===t),stats=t=>queues(s,list(t),t)
 const studied=id=>Object.keys(s.cards).some(k=>k.startsWith(id+':'))
 const wrong=id=>Object.keys(s.errors).some(k=>k.startsWith(id+':')&&s.errors[k])
-const nav=()=>'<nav>'+Object.entries(labels).map(([k,v])=>btn('nav:'+k,icon(k)+v,k===tab?'sel':'')).join('')+'</nav>'
+const nav=()=>'<nav>'+Object.entries(labels).filter(([k])=>k!=='v').map(([k,v])=>btn('nav:'+k,icon(k)+v,(k===tab||k==='lib'&&tab==='v')?'sel':'')).join('')+'</nav>'
 const stars=u=>ib('star:'+u.id,'star',s.stars[u.id]?'取消收藏':'收藏',s.stars[u.id]?'marked':'')
 function theme(){
  let dark=s.theme==='dark'||(s.theme==='auto'&&media.matches)
@@ -57,10 +59,10 @@ function theme(){
  $('meta[name="theme-color"]').content=s.palette==='sand'?(dark?'#28231f':'#fcf9f3'):s.palette==='blue'?(dark?'#17212b':'#f7fafc'):(dark?'#142322':'#f8fbf8')
  
 }
-function pick(){
+function pick(extra=false){
  let st=stats(track),target
  if(special){target=special.items[special.i];if(target)track=tab=tier(U[target.id])}
- else target=queue==='due'?st.due[0]:st.left?{id:st.pool[0].id}:null
+ else target=queue==='due'?st.due[0]:(st.left||extra&&st.pool.length)?{id:st.pool[0].id}:null
  cur=null;hidden=false
  if(!target)return
  let u=U[target.id],mode=target.mode||'meaning',task=null
@@ -68,26 +70,28 @@ function pick(){
  let n=s.cards[u.id+':grammar']?.reps||0, pool=u.tasks.map(k=>T[k])
  task=target.task?T[target.task]:mode==='grammar'||!target.mode?pool[[0,1,5,2,6,3,7,4][n%8]]:pool.filter(t=>t.mode===mode)[s.logs.filter(l=>l.id===u.id&&l.mode===mode).length%pool.filter(t=>t.mode===mode).length]
  mode=task.mode
- }else if(tier(u)==='g')mode='recall'
- let key=u.id+':'+(tier(u)==='g'?'grammar':mode)
+ }else if(tier(u)!=='v')mode='recall'
+ let key=u.id+':'+(tier(u)!=='v'?'grammar':mode)
  let exs=mode==='blank'?Object.keys(u.gaps):u.examples
  let ex=exs.length?E[exs[(s.cards[key]?.reps||0)%exs.length]]:null
+ if(task?.mode==='recall')ex=E[exs[s.logs.filter(l=>l.id===u.id&&l.mode==='recall').length%exs.length]]
  cur={u,task,mode,ex,key,reveal:false,input:'',flip:Math.random()<.5}
 }
-const unlimited=t=>t==='v'&&s.wordLimit!=='fixed'
-const countText=(k,n)=>n+(unlimited(k)?'':'/'+s[k])
+const unlimited=t=>t==='p'||t==='v'&&s.wordLimit!=='fixed'
+const countText=(k,n)=>n+(unlimited(k)||n>s[k]?'':'/'+s[k])
 function pronounce(u){
  const key=W[u?.wid]?.audio
  if(key&&s.autovoice!=='off')audio.play([key],s)
 }
+const belongs=(log,k)=>U[log.id]?tier(U[log.id])===k:log.track===k
 const posNames={'n.':'名词','v.':'动词','adj.':'形容词','adv.':'副词','phr.':'短语','conj.':'连词'}
 const pos=p=>'<span class="pos">'+esc(p)+' '+esc(posNames[p])+'</span>'
 const shore='<svg aria-hidden="true" class="shore" viewBox="0 0 440 210" preserveAspectRatio="none"><path opacity=".33" d="M0 16C90 24 156 126 293 105Q368 93 440 49V210H0Z"/><path opacity=".45" d="M0 119C142 88 199 137 329 55Q393 15 440 10V210H0Z"/><path opacity=".48" d="M0 85C167 49 260 196 440 87V210H0Z"/></svg>'
 const bar=(n,total)=>'<div class="hair" aria-hidden="true"><i style="width:'+Math.min(100,100*n/Math.max(1,total))+'%"></i></div>'
 function top(st){
  if(special)return '<header class="drill">'+ib('end','close','退出')+'<b>'+esc(special.name)+'</b><small>'+Math.min(special.i+1,special.items.length)+' / '+special.items.length+'</small>'+bar(special.i,special.items.length)+'</header>'
- const today=day(),done=s.logs.filter(l=>l.track===track&&l.day===today&&!l.new).length
- return '<header class="daily"><div class="switcher">'+btn('queue:new','新学 <b>'+countText(track,st.done)+'</b>',queue==='new'?'on':'')+btn('queue:due','复习 <b>'+st.due.length+'</b>',queue==='due'?'on':'')+'</div><div class="row tools">'+ib('listen','listen','听辨与播放设置')+btn('practice',icon('tune')+'训练','training','专项训练')+'</div>'+(queue==='new'?(unlimited(track)?'':bar(st.done,s[track])):bar(done,done+st.due.length))+'</header>'
+ const today=day(),done=s.logs.filter(l=>belongs(l,track)&&l.day===today&&!l.new).length
+ return '<header class="daily"><div class="switcher">'+btn('queue:new','新学 <b>'+countText(track,st.done)+'</b>',queue==='new'?'on':'')+btn('queue:due','复习 <b>'+st.due.length+'</b>',queue==='due'?'on':'')+'</div><div class="row tools">'+ib('listen','listen','听辨与播放设置')+(track==='v'?btn('practice',icon('tune')+'训练','training','单词专项训练'):ib('catalog:'+track,'lib','查看目录'))+'</div>'+(queue==='new'?(unlimited(track)?'':bar(st.done,s[track])):bar(done,done+st.due.length))+'</header>'
 }
 function headword(u,w){
  const size=Math.min(15,132/Math.max(...u.en.split(' ').map(t=>t.length)))
@@ -107,12 +111,13 @@ function question(){
  else if(mode==='blank')content='<h2>'+esc(ex.en.replace(u.gaps[ex.id],' ____ '))+'</h2>'+note(ex.zh)
  else if(task){
  content='<h2>'+esc(task.q)+'</h2>'+note(task.sub)
+ if(mode==='recall'&&ex)content+='<div class="intent"><small>试着用英语说</small><p>'+esc(ex.zh)+'</p></div>'
  if(task.mode==='choice')form=(flip?[task.ans,task.other]:[task.other,task.ans]).map((o,i)=>btn('choice:'+i,esc(o),'option')).join('')
  }else content='<h2>'+esc(u.zh)+'</h2>'
  if(!['hear','meaning','choice','recall'].includes(mode))form='<textarea id="answer" rows="2" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="输入英文，或在心里作答">'+esc(cur.input)+'</textarea>'
- let name=mode==='meaning'?type:types[u.kind]===modes[mode]?modes[mode]:types[u.kind]+'　·　'+modes[mode]
+ let name=task&&mode==='recall'?types[u.kind]+' · '+u.chapter:mode==='meaning'?type:types[u.kind]===modes[mode]?modes[mode]:types[u.kind]+'　·　'+modes[mode]
  return '<section class="focus '+(mode==='meaning'?'vocab':'exercise')+'">'+(mode==='meaning'||name===special?.name?'':'<div class="caption">'+name+'</div>')+'<div class="bodyq">'+content+'</div>'+form+
- (mode==='choice'?'':'<div class="actions">'+btn('reveal',(mode==='meaning'?'查看释义':mode==='recall'?'查看结构':'查看答案')+icon('down'),'primary')+'</div>')+'</section>'
+ (mode==='choice'?'':'<div class="actions">'+btn('reveal',(mode==='meaning'?'查看释义':mode==='recall'?(u.kind==='pattern'?'查看句型':'查看结构'):'查看答案')+icon('down'),'primary')+'</div>')+'</section>'
 }
 function highlight(t,target){
  let k=t.toLowerCase().indexOf(target.toLowerCase());return k<0?esc(t):esc(t.slice(0,k))+'<strong>'+esc(t.slice(k,k+target.length))+'</strong>'+esc(t.slice(k+target.length))
@@ -143,7 +148,7 @@ function lesson(u,full=false){
  field('我的笔记',s.notes[u.id])+
  Object.entries(s.cards).filter(([k])=>k.startsWith(u.id+':')).map(([k,v])=>field(modes[k.split(':')[1]]||'语法复习','下次 '+new Date(v.due).toLocaleString('zh-CN'))).join('')+'</details>'+
  (u.related.length?'<details><summary>关联学习</summary>'+links(u.related)+'</details>':'')+
- '<div class="row line">'+btn('hard:'+u.id,s.hard[u.id]?'移出生词本':'加入生词本','link')+btn('skip:'+u.id,s.skip[u.id]?'恢复学习':'已掌握，跳过','link')+'</div>'
+ '<div class="row line">'+(w?btn('hard:'+u.id,s.hard[u.id]?'移出生词本':'加入生词本','link'):'')+btn('skip:'+u.id,s.skip[u.id]?'恢复学习':'已掌握，跳过','link')+'</div>'
 }
 function otherSenses(w,current){
  if(!w)return ''
@@ -154,6 +159,14 @@ function otherSenses(w,current){
  const x=U[id]
  return btn('detail:'+id,pos(w.pos)+'<b>'+esc(x.zh)+'</b><small>'+esc(x.meaning)+'</small>','sense')
  }).join('')+extra.map(t=>{let [p,...zh]=t.split(' ');return '<div class="sense">'+pos(p)+'<span>'+esc(zh.join(' '))+'</span></div>'}).join('')+'</section>'
+}
+function transfer(u,task){
+ if(!task||special)return ''
+ const options=u.tasks.map(k=>T[k]).filter(t=>t.mode==='translate'&&t.id!==task.id&&t.example&&t.example!==(task.example||cur.ex?.id))
+ if(!options.length)return ''
+ const t=options[(s.cards[u.id+':grammar']?.reps||0)%options.length]
+ const e=E[t.example]
+ return '<details class="transfer"><summary>换个情境再说一句</summary><p>'+esc(t.q)+'</p><details><summary>查看参考表达</summary>'+lineOfSpeech(e,u,true)+'</details></details>'
 }
 function result(){
  const {u,task,ex,mode,input}=cur,w=W[u.wid]
@@ -169,23 +182,45 @@ function result(){
  const inlineAudio=sample&&norm(sample.en)===norm(title)
  const heading=w&&mode!=='blank'?headword(u,w):'<div class="heading '+(title.length>20?'long':'')+'">'+esc(title)+(inlineAudio?play(sample.audio):mode==='blank'?'':play(w?.audio))+'</div>'
  const hint=task?'<small>'+esc(u.zh)+' · '+(task.other?(input===ans?'选择正确':'再辨一辨'):modes[mode])+'</small>':''
- const extra='<div class="extras">'+btn('detail:'+u.id,task?'语法详解　›':w?'完整释义与用法　›':'查看详情　›','link')+(w?btn('hard:'+u.id,s.hard[u.id]?'移出生词本':'加入生词本','link'):'')+'</div>'
+ const extra='<div class="extras">'+btn('detail:'+u.id,task?(u.kind==='pattern'?'句型详解　›':'语法详解　›'):w?'完整释义与用法　›':'查看详情　›','link')+(w?btn('hard:'+u.id,s.hard[u.id]?'移出生词本':'加入生词本','link'):'')+'</div>'
  return '<main class="entry review '+(w&&mode!=='blank'?'wordreview':'')+'">'+summary+'<section class="solution">'+hint+heading+pair+body+
  (input&&!task?.other?(norm(ans)===norm(input)?note(feedback):'<aside class="response">'+field('你的答案',input)+note(feedback)+'</aside>'):'')+
  (inlineAudio?note(sample.zh):sample?lineOfSpeech(sample,u,true):'')+field('笔记',s.notes[u.id])+
- (w&&u.coll?'<div class="phrasing">'+esc(u.coll)+'</div>':'')+extra+(special?.block?note('本组按最低自评安排复习。'):'')+'</section></main>'+
+ (w&&u.coll?'<div class="phrasing">'+esc(u.coll)+'</div>':'')+transfer(u,task)+extra+(special?.block?note('本组按最低自评安排复习。'):'')+'</section></main>'+
  '<footer class="grading">'+[1,2,3,4].map(i=>btn('rate:'+i,ratings[i]+'<small>'+until(cur.schedule[i].card.due)+'</small>')).join('')+'</footer>'
 }
 function until(d){let min=Math.max(1,Math.round((d-Date.now())/60000));return min<60?min+' 分钟':min<1440?Math.round(min/60)+' 小时':Math.round(min/1440)+' 天'}
 function study(){
  let st=stats(track)
  if(cur?.reveal)return shore+result()
- let empty='<section class="focus"><h2>'+(special?'本组练习已完成':queue==='due'?'暂时没有到期复习':!st.pool.length?'已学完当前教材':'今日新学已完成')+'</h2>'+note(special?'已记录本组自评':st.due.length?'有 '+st.due.length+' 项等待复习':'可以继续专项训练，或稍后再来')+btn(special?'end':st.due.length?'queue:due':queue==='due'?'queue:new':'practice',special?(special.origin?.id?'返回详情':special.origin?'返回知识库':'回到今日学习'):st.due.length?'开始复习':queue==='due'?'查看新学':'专项训练','primary')+'</section>'
+ if(!cur&&!special&&track==='g'&&queue==='new'&&st.pool.length)return shore+'<div class="home g">'+top(st)+'<section class="focus"><h2>今天已学 '+st.done+' 个语法单元</h2>'+note('可以再学一个，或换个句型练习。')+btn('oneMore','再学一个','primary')+btn('nav:p','去学句型','link wide')+'</section></div>'
+ let empty='<section class="focus"><h2>'+(special?'本组练习已完成':queue==='due'?'暂时没有到期复习':!st.pool.length?'已学完当前教材':'今日新学已完成')+'</h2>'+note(special?'已记录本组自评':st.due.length?'有 '+st.due.length+' 项等待复习':'可以继续专项训练，或稍后再来')+btn(special?'end':st.due.length?'queue:due':queue==='due'?'queue:new':'practice',special?(special.origin?.training?'返回训练':special.origin?.id?'返回详情':special.origin?'返回知识库':'回到今日学习'):st.due.length?'开始复习':queue==='due'?'查看新学':'专项训练','primary')+'</section>'
  return shore+'<div class="home '+track+'">'+top(st)+(cur?question():empty)+'</div>'
 }
+let drillScope='',drillAmount=5
+const groups={'':'语法与句型',core:'核心语法',compare:'语法辨析',pattern:'实用句型'}
+const drills={translate:'从中文出发，组织完整的英文表达',choice:'结合语境，选择最贴切的表达',gap:'补全句子里的关键结构',rewrite:'换个结构，保留原意',correct:'找出错误并改写',recall:'回想表达意图对应的结构'}
+function training(){
+ const arr=sorted.filter(u=>u.tasks&&(!drillScope||u.kind===drillScope)&&!s.skip[u.id])
+ const count=arr.filter(u=>wrong(u.id)).length
+ return '<main class="trainingPage"><h2>专项训练</h2><div class="row">'+select('drillScope',groups,drillScope).replace('<select ','<select aria-label="训练范围" ')+select('drillAmount',{5:'5 题',10:'10 题',20:'20 题',50:'50 题'},drillAmount).replace('<select ','<select aria-label="训练题量" ')+'</div>'+
+ Object.entries(drills).map(([key,text])=>btn('quick:'+key,'<span>'+modes[key]+'<small>'+text+'</small></span><i>›</i>','exerciseRow')).join('')+
+ (count?btn('quick:errors','错题重练 · '+count+' 个单元','outline wide'):'')+
+ btn('practice','自选范围与难度','link wide')+note('每题自评后更新复习计划。题量不足时按可用单元数练习。')+'</main>'
+}
+function quick(mode){
+ const items=sorted.filter(u=>u.tasks&&(!drillScope||u.kind===drillScope)&&!s.skip[u.id]&&(mode!=='errors'||wrong(u.id)))
+ for(let i=items.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[items[i],items[j]]=[items[j],items[i]]}
+ const a=items.slice(0,drillAmount).map(u=>{
+ if(mode!=='errors')return {id:u.id,mode}
+ const last=s.logs.findLast(l=>l.id===u.id&&l.task&&(l.rating===1||l.missed))
+ return {id:u.id,task:last?.task}
+ })
+ start(a,modes[mode]||'错题重练')
+}
 function practice(){
- let gm=track==='g'
- show('专项训练','<label>练习'+select('mode',Object.fromEntries(Object.entries(modes).slice(...(gm?[5]:[0,5]))),gm?'choice':'active')+'</label><label>题量'+select('amount',{5:5,10:10,20:20,50:50},10)+'</label><details><summary>筛选内容、范围与难度</summary><label>内容'+select('scope',gm?{'':'全部语法',core:'核心语法',compare:'语法辨析',pattern:'实用句型'}:{'':'全部词汇',word:'单词',phrase:'固定搭配'},'')+'</label><label>范围'+select('subset',{'':'全部',star:'收藏',hard:'生词本',error:'错题',done:'已学习'},'')+'</label><label>难度'+select('difficulty',{'':'全部',A2:'A2',B1:'B1',B2:'B2'},'')+'</label></details>'+note('每题自评后进入复习计划。题量不足时按实际数量练习。')+btn('start','开始训练','primary wide'))
+ let gm=page==='train'||track!=='v'
+ show('专项训练','<label>练习'+select('mode',Object.fromEntries(Object.entries(modes).slice(...(gm?[5]:[0,5]))),gm?'translate':'active')+'</label><label>题量'+select('amount',{5:5,10:10,20:20,50:50},page==='train'?drillAmount:10)+'</label><details><summary>筛选内容、范围与难度</summary><label>内容'+select('scope',gm?{'':'全部语法与句型',core:'核心语法',compare:'语法辨析',pattern:'实用句型'}:{'':'全部词汇',word:'单词',phrase:'固定搭配'},gm?(page==='train'?drillScope:track==='p'?'pattern':''):'')+'</label><label>范围'+select('subset',{'':'全部',star:'收藏',hard:'生词本',error:'错题',done:'已学习'},'')+'</label><label>难度'+select('difficulty',{'':'全部',A2:'A2',B1:'B1',B2:'B2'},'')+'</label></details>'+note('每题自评后进入复习计划。题量不足时按实际数量练习。')+btn('start','开始训练','primary wide'))
 }
 function matches(u,k){
  return !k||({star:s.stars[u.id],hard:s.hard[u.id],error:wrong(u.id),done:studied(u.id)||s.skip[u.id],todo:!studied(u.id)&&!s.skip[u.id],skip:s.skip[u.id]})[k]
@@ -193,8 +228,8 @@ function matches(u,k){
 function start(items,name){
  if(!items.length){if(sheet.open){let old=sheet.querySelector('.noresult');old?.remove();sheet.insertAdjacentHTML('beforeend','<div class="noresult muted">当前条件下没有匹配项，请更换范围或难度。</div>')}else toast('当前条件下没有可练习的内容');return}
  if(page==='study'&&!special&&cur)suspended.set(track,{queue,cur,day:day()})
- sheet.close();special={items,i:0,name,origin:page==='detail'?{id:focusId}:page==='lib'?{top:window.scrollY}:null}
- if(items.length>1&&items[0].task)special.block={id:crypto.randomUUID(),base:s.cards[items[0].id+':grammar'],lowest:4,missed:false}
+ sheet.close();special={items,i:0,name,origin:page==='train'?{training:true}:page==='detail'?{id:focusId}:page==='lib'?{top:window.scrollY}:null}
+ if(items.length>1&&items[0].task&&items.every(x=>x.id===items[0].id))special.block={id:crypto.randomUUID(),base:s.cards[items[0].id+':grammar'],lowest:4,missed:false}
  page='study';tab=track=tier(U[items[0].id]);pick();render()
 }
 function filter(){
@@ -218,7 +253,7 @@ function results(){
 }
 function library(){
  let chapters=unique(sorted.filter(u=>!form.kind||form.kind===u.kind).map(u=>u.chapter))
- return '<main><div class="row"><h2>知识库</h2>'+btn('add',icon('plus')+' 自建卡片','link')+'</div><input type="search" placeholder="搜索单词、语法、例句或笔记" value="'+esc(form.q)+'" id="query"><div class="filters">'+select('kind',{'':'全部类别',...types},form.kind)+select('level',{'':'难度',A2:'A2',B1:'B1',B2:'B2'},form.level)+select('chapter',{'':'章节与场景',...Object.fromEntries(chapters.map(k=>[k,k]))},form.chapter)+select('state',{'':'学习状态',star:'收藏',hard:'生词本',error:'错题',done:'已学习',todo:'未学习',skip:'已跳过'},form.state)+'</div><div id="results">'+results()+'</div></main>'
+ return '<main><div class="row"><h2>知识库</h2>'+btn('add',icon('plus')+' 自建卡片','link')+'</div><div class="shelf">'+btn('catalog:g','核心语法')+btn('browse:compare','辨析')+btn('catalog:p','句型')+btn('nav:v','单词学习 ›')+'</div><input type="search" placeholder="搜索语法、句型、单词或例句" value="'+esc(form.q)+'" id="query"><div class="filters">'+select('kind',{'':'全部类别',...types},form.kind)+select('level',{'':'难度',A2:'A2',B1:'B1',B2:'B2'},form.level)+select('chapter',{'':'章节与场景',...Object.fromEntries(chapters.map(k=>[k,k]))},form.chapter)+select('state',{'':'学习状态',star:'收藏',hard:'生词本',error:'错题',done:'已学习',todo:'未学习',skip:'已跳过'},form.state)+'</div><div id="results">'+results()+'</div></main>'
 }
 function calendar(){
  let y=month.getFullYear(),m=month.getMonth(),active=new Set(s.logs.map(l=>l.day))
@@ -305,14 +340,14 @@ function voiceOptions(){
  return '<h3>发音</h3><label>点开词条自动发音'+select('autovoice',{on:'开启',off:'关闭'},s.autovoice||'on')+'</label><label>播放方式'+select('player',{media:'系统播放器',effectOptIn:'短音效（实验）'},s.player==='effectOptIn'?'effectOptIn':'media')+'</label>'+note(s.player==='effectOptIn'?'部分 iPhone 在短音效模式下可能无声。若听不到，请切回系统播放器。':'系统播放器可能显示在灵动岛。')+'<div class="row"><span>试听 · chance</span>'+play(W['w-chance'].audio)+'</div>'
 }
 function profile(){
- return '<main><h2>我的</h2><div class="row"><b>今日学习</b>'+btn('history','答题记录','link')+'</div>'+['v','g'].map(k=>{
- let st=stats(k),a=s.logs.filter(l=>l.track===k)
+ return '<main><h2>我的</h2><div class="row"><b>今日学习</b>'+btn('history','答题记录','link')+'</div>'+['g','p','v'].map(k=>{
+ let st=stats(k),a=s.logs.filter(l=>belongs(l,k))
  return '<div class="row item">'+btn('nav:'+k,labels[k]+'<br><small>新学 '+countText(k,st.done)+'　到期 '+st.due.length+'　累计作答 '+a.length+' 次</small>')+'</div>'}).join('')+
- calendar()+'<h3>学习计划</h3><label>单词新学'+select('wordLimit',{free:'不限量',fixed:'每日定量'},s.wordLimit||'free')+'</label>'+['v','g','ret'].map((k,i)=>k==='v'&&unlimited(k)?'':'<label>'+['每日新词义与搭配','每日新语法与句型','目标记忆保持率 (%)'][i]+'<input id="'+k+'" type="number" min="'+(i===2?75:1)+'" max="'+(i===2?97:100)+'" value="'+s[k]+'"></label>').join('')+
- note('FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
+ calendar()+'<h3>学习计划</h3><label>单词新学'+select('wordLimit',{free:'不限量',fixed:'每日定量'},s.wordLimit||'free')+'</label>'+['v','g','ret'].map((k,i)=>k==='v'&&unlimited(k)?'':'<label>'+['每日新词义与搭配','每日新语法与辨析','目标记忆保持率 (%)'][i]+'<input id="'+k+'" type="number" min="'+(i===2?75:1)+'" max="'+(i===2?97:100)+'" value="'+s[k]+'"></label>').join('')+
+ note('句型不限量，语法和句型分别复习。FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
  '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>配色'+select('palette',{mist:'青雾',sand:'暖砂',blue:'远海'},s.palette||'mist')+'</label><label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+
  voiceOptions()+btn('storage','存储管理','wide outline')+btn('packs','离线资源与音频管理','wide outline')+note(offline)+'<h3>学习数据</h3>'+note('仅保存在此浏览器。请定期备份，在切换设备、清理缓存或重新安装前导出。')+
- '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.6.1 · 个人学习版')+'</main>'
+ '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.7.0 · 个人学习版')+'</main>'
 }
 function detail(){
  let u=U[focusId]
@@ -320,7 +355,7 @@ function detail(){
 }
 function render(reset=true){
  const y=window.scrollY
- const content=({study,detail,lib:library,me:profile,history,storage,packs:resources})[page]()
+ const content=({study,detail,lib:library,me:profile,history,storage,train:training,packs:resources})[page]()
  const focus=page==='study'&&(special||cur?.reveal)||page==='detail'&&back==='study'
  app.classList.toggle('immersive',!!focus);app.classList.toggle('reading',page==='study'||page==='detail');app.classList.toggle('lookupPage',page==='detail')
  app.classList.toggle('still',!reset)
@@ -330,7 +365,7 @@ function render(reset=true){
 function navigate(k){
  if(page==='study'&&!special&&cur&&!cur.reveal)suspended.set(track,{queue,cur,day:day()})
  tab=k;special=null;hidden=false
- if(k==='v'||k==='g'){track=k;page='study'
+ if(k==='v'||k==='g'||k==='p'){track=k;page='study'
  const resume=suspended.get(k);suspended.delete(k)
  if(resume&&resume.day===day()&&!s.skip[resume.cur.u.id]&&(!resume.cur.task||resume.queue==='due'||!studied(resume.cur.u.id))&&
  (resume.queue==='new'?stats(k).left&&!studied(resume.cur.u.id):stats(k).due.some(t=>t.id===resume.cur.u.id&&t.mode===resume.cur.key.split(':')[1]))){
@@ -387,11 +422,15 @@ async function action(b){
  case 'close':sheet.close();break
  case 'nav':if(page==='study'&&tab===x)break;navigate(x);break
  case 'queue':if(queue===x&&cur)break;queue=x;pick();render();break
+ case 'oneMore':pick(true);render();break
+ case 'quick':quick(x);break
+ case 'browse':form={kind:x,q:'',level:'',state:'',chapter:''};limit=35;render();break
+ case 'catalog':form={kind:x==='p'?'pattern':'core',q:'',level:'',state:'',chapter:''};limit=35;navigate('lib');break
  case 'practice':practice();break
- case 'tools':show('更多操作',btn('note:'+x,'个人笔记','rel wide')+(!u.wid?btn('hard:'+x,s.hard[x]?'移出生词本':'加入生词本','rel wide'):'')+(!special?btn('skip:'+x,'已掌握，跳过','rel wide'):'')+btn('detail:'+x,'查看详情','rel wide'));break
+ case 'tools':show('更多操作',btn('note:'+x,'个人笔记','rel wide')+(!special?btn('skip:'+x,'已掌握，跳过','rel wide'):'')+btn('detail:'+x,'查看详情','rel wide'));break
  case 'start':{
  let kind=$('#scope').value,mode=$('#mode').value,diff=$('#difficulty').value
- let a=list(track).filter(u=>!u.kind.startsWith('my')&&(!kind||u.kind===kind)&&(!diff||u.level===diff)&&matches(u,$('#subset').value)&&(!s.skip[u.id]||$('#subset').value))
+ let a=(page==='train'||track!=='v'?sorted.filter(u=>u.tasks):list('v')).filter(u=>!u.kind.startsWith('my')&&(!kind||u.kind===kind)&&(!diff||u.level===diff)&&matches(u,$('#subset').value)&&(!s.skip[u.id]||$('#subset').value))
  for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
  if(['hear','spell'].includes(mode))a=a.filter((u,i)=>a.findIndex(v=>v.wid===u.wid)===i)
  start(a.slice(0,+$('#amount').value).map(u=>({id:u.id,mode})),modes[mode]);break}
@@ -402,7 +441,7 @@ async function action(b){
  case 'train':start(u.tasks?u.tasks.map(task=>({id:x,task})):[{id:x}],'单元练习');break
  case 'end':{
  const origin=special?.origin;special=null
- if(origin){tab='lib';page=origin.id?'detail':'lib';if(origin.id)focusId=origin.id;render();window.scrollTo(0,origin.top||0)}
+ if(origin?.training){cur=null;navigate('train')}else if(origin){tab='lib';page=origin.id?'detail':'lib';if(origin.id)focusId=origin.id;render();window.scrollTo(0,origin.top||0)}
  else{cur=null;navigate(track)}
  break}
  case 'hear':start(list('v').filter(u=>u.wid&&!s.skip[u.id]).sort((a,b)=>(s.cards[a.id+':hear']?.reps||0)-(s.cards[b.id+':hear']?.reps||0)).slice(0,10).map(u=>({id:u.id,mode:'hear'})),'声音识别');break
@@ -470,6 +509,8 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',async e=>{
  const {id,value}=e.target
+ if(id==='drillScope'){drillScope=value;render(false);return}
+ if(id==='drillAmount'){drillAmount=+value;return}
  if(id==='restore'){
  try{let file=e.target.files[0];if(!file)return
  let data=JSON.parse(await file.text())
@@ -505,7 +546,7 @@ async function boot(){
  sorted=order()
  await audio.init(A,toast)
  audio.setGuard(s.guard)
- navigate('v')
+ navigate('g')
  try{
  if(!('serviceWorker'in navigator))throw Error()
  const registration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})

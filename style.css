@@ -381,3 +381,23 @@ body.dark,body.sand,body.blue{--nav:var(--bg)}
 .lookupPage .lookup .example,.lookupPage .lookup details,.lookupPage .lookup .sense{border-color:color-mix(in srgb,var(--muted) 20%,transparent)}
 .lookupPage nav{background:var(--fog)!important}
 @media(max-width:350px){.daily .training .ico{display:none}.daily .training{padding-inline:6px}.lookup .entryTools small{font-size:11px}.extras .link{font-size:13px}}
+
+/* Grammar and patterns */
+.intent{margin:clamp(24px,5svh,52px) 0 8px;border-top:1px solid var(--line);padding-top:19px}
+.intent small{font-weight:550;color:var(--green)}
+.intent p{font-size:20px;line-height:1.6;margin:7px 0 0;text-wrap:pretty}
+.transfer{margin-top:18px;border-top:1px solid var(--line)}
+.transfer summary{font-size:15px;font-weight:500;color:var(--green)}
+.transfer p{font-size:18px;margin:10px 0}
+.transfer details{padding:0;border:none}
+.transfer .spoken{margin-top:10px}
+.transfer .spoken p{font-size:15px}
+.trainingPage{max-width:660px}
+.trainingPage .row{margin-bottom:18px}
+.trainingPage select{appearance:auto;background:transparent;border:0;color:var(--green);padding:0 4px;font-weight:500}
+.exerciseRow{display:flex;align-items:center;text-align:left;width:100%;justify-content:space-between;padding:16px 2px;border-top:1px solid var(--line);font-size:19px;font-weight:550}
+.exerciseRow i{font-size:25px;font-style:normal;color:var(--green)}
+.exerciseRow small{display:block;font-size:14px;font-weight:400;margin-top:2px}
+.shelf{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:14px;color:var(--green)}
+.shelf button:last-child{font-weight:600}
+@media(max-width:370px){.shelf{font-size:13px}nav button{font-size:12px}.intent p{font-size:18px}}
