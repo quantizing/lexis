@@ -188,7 +188,7 @@ function profile(){
  note('FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
  '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+
  btn('packs','离线资源与音频管理','wide outline')+note(offline)+'<h3>学习数据</h3>'+note('仅保存在此浏览器。请定期备份，在切换设备、清理缓存或重新安装前导出。')+
- '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.3.1 · 个人学习版')+'</main>'
+ '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.3.2 · 个人学习版')+'</main>'
 }
 function detail(){
  let u=U[focusId]
@@ -366,3 +366,4 @@ async function boot(){
  if(page==='packs'||page==='me')render(false)
 }
 boot().catch(e=>{console.error(e);app.innerHTML='<main><h2>Lexis</h2>未能载入教材或本地记录。请检查连接和浏览器存储权限。<p><a href="./">重新载入</a></p></main>'})
+

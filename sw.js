@@ -1,4 +1,4 @@
-const version='lexis-pages-v3-1'
+const version='lexis-pages-v3-2'
 const files=["./", "./192.png", "./512.png", "./app.js", "./app.webmanifest", "./apple.png", "./audio.json", "./fsrs-license.txt", "./fsrs.mjs", "./guide.html", "./index.html", "./lessons.json", "./offline.html", "./offline.js", "./sound.js", "./state.js", "./style.css"]
 const urls=files.map(f=>new URL(f,self.registration.scope).href)
 self.addEventListener('install',e=>e.waitUntil((async()=>{
@@ -15,3 +15,4 @@ self.addEventListener('fetch',e=>{
  if(e.request.method!=='GET'||!urls.includes(u.href))return
  e.respondWith((async()=> (await (await caches.open(version)).match(u.href))||fetch(e.request))())
 })
+

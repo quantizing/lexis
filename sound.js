@@ -42,8 +42,7 @@ export async function remove(n){
  let p=atlas.packs[n].path;await soundWrite(p);saved.delete(p);mem.delete(n);clearClips(n)
 }
 
-// All v1 MP3s have at least 372 ms of lead-in. Leave a margin for quiet onsets.
-const lead=.29,clips=new Map(),pending=new Map(),localReads=new Map()
+const clips=new Map(),pending=new Map(),localReads=new Map()
 let current,cancel,probeURL
 function clearClips(pack){
  for(const [key,c] of clips)if(atlas.index[key][0]===pack){URL.revokeObjectURL(c.url);clips.delete(key)}
@@ -105,19 +104,18 @@ function native(c,s,player){
   let timer
   function done(err){
    clearTimeout(timer)
-   a.onended=a.onerror=a.onplaying=a.onloadedmetadata=null
+   a.onended=a.onerror=a.onplaying=null
    if(cancel===abort)cancel=null
    if(err){a.pause();reject(err)}else resolve()
   }
   const abort=()=>done()
   cancel=abort
-  const seek=()=>{try{a.currentTime=lead}catch{}}
   a.onended=()=>done()
   a.onerror=()=>done(Error('系统播放器无法读取 MP3'))
   a.onplaying=()=>{clearTimeout(timer);timer=setTimeout(()=>done(Error('音频播放中断')),18000)}
   timer=setTimeout(()=>done(Error('系统播放器启动超时')),3000)
   if(a.src!==c.url)a.src=c.url
-  if(a.readyState>=1)seek();else a.onloadedmetadata=seek
+  if(a.currentTime>0)a.currentTime=0
   a.muted=false;a.volume=1;a.playbackRate=s.speed
   try{a.play()?.catch(e=>{if(cancel===abort)done(e)})}catch(e){done(e)}
  })
@@ -128,7 +126,7 @@ async function fallback(c,s,turn){
  const buf=await ctx.decodeAudioData(c.data.slice(0))
  if(turn!==seq)return
  source=ctx.createBufferSource();source.buffer=buf;source.playbackRate.value=s.speed;source.connect(ctx.destination)
- await new Promise(done=>{source.onended=done;source.start(0,lead)})
+ await new Promise(done=>{source.onended=done;source.start(0)})
 }
 export async function play(list,s){
  stop();session()
@@ -171,3 +169,4 @@ export async function probe(){
  msg.textContent='wonder · '+(saved.has(atlas.packs.verbs.path)?'动词包已下载':'在线音频')+' · 点击下方播放'
  }catch(e){msg.textContent='试听载入失败 · '+e.message}
 }
+
