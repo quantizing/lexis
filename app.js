@@ -28,7 +28,7 @@ const ratings=['','忘记了','困难','记得','熟练']
 const logo='<span class="logo"><svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="20" cy="20" rx="8.4" ry="18" transform="rotate(0 20 20)"/><ellipse cx="20" cy="20" rx="8.4" ry="18" transform="rotate(45 20 20)"/><ellipse cx="20" cy="20" rx="8.4" ry="18" transform="rotate(90 20 20)"/><ellipse cx="20" cy="20" rx="8.4" ry="18" transform="rotate(135 20 20)"/></svg>Lexis</span>'
 const note=(s)=>'<p class="muted">'+esc(s)+'</p>',unique=a=>[...new Set(a)]
 let s,D,A,U,W,E,T,tab='v',track='v',page='study',queue='new',cur,special,focusId,back='lib',hidden=false,timer,loading=false,offline='正在检查离线资源',pending,month=new Date(),historyDay='',limit=35,form={q:'',kind:'',level:'',chapter:'',state:''},libTop=0
-function toast(t){let n=$('#toast');n.textContent=t;n.className='on';clearTimeout(timer);timer=setTimeout(()=>n.className='',3200)}
+function toast(t){let n=$('#toast');if(sheet.open){let status=sheet.querySelector('[role=status]')||sheet.appendChild(document.createElement('p'));status.setAttribute('role','status');status.textContent=t;return}n.textContent=t;n.className='on';clearTimeout(timer);timer=setTimeout(()=>n.className='',3200)}
 function show(title,body){sheet.innerHTML='<div class="row"><h2>'+esc(title)+'</h2>'+ib('close','close','关闭')+'</div>'+body;if(!sheet.open)sheet.showModal();sheet.scrollTop=0}
 const tier=u=>['word','phrase','myv'].includes(u.kind)?'v':'g'
 const first=['w-wonder-1','w-available-1','w-chance-1','p-figure-out-1','w-get-2','w-actually-1','w-suggest-1','w-appointment-1','p-pick-up-1','w-recently-1','g07','c01','p01','g08','p02','c02']
@@ -176,9 +176,9 @@ const packs=()=>Object.entries(A.packs)
 function resources(){
  let total=packs().reduce((n,[k,p])=>n+p.size,0),local=packs().reduce((n,[k,p])=>n+(audio.saved.has(p.path)?p.size:0),0)
  return '<main>'+btn('profile','返回我的','link')+'<h2>离线资源</h2>'+note(offline)+'<a href="./offline.html">检查离线启动</a>'+
- '<p>已下载 '+audio.mb(local)+' / '+audio.mb(total)+'</p><progress max="'+total+'" value="'+local+'"></progress>'+
+ '<h3>系统播放器试听</h3><p id="probeMsg" class="muted">正在准备发音…</p><audio id="probe" controls playsinline style="width:100%"></audio><p>已下载 '+audio.mb(local)+' / '+audio.mb(total)+'</p><progress max="'+total+'" value="'+local+'"></progress>'+
  (total===local?note('全部音频包已下载'):btn('download:all','下载全部音频','primary wide'))+
- packs().map(([k,p])=>'<div class="row item"><div>'+audio.names[k]+'<br><small>'+p.count+' 段 · '+audio.mb(p.size)+'</small><div id="dl-'+k+'"></div></div>'+(audio.saved.has(p.path)?btn('remove:'+k,'已下载 · 删除','link'):btn('download:'+k,icon('download')+' 下载','link'))+'</div>').join('')+note('共享音频只存一份。单包可能引用其他词表的例句，完全离线请下载全部。试听时会临时读取整包。删除音频不会删除学习记录。')+'</main>'
+ packs().map(([k,p])=>'<div class="row item"><div>'+audio.names[k]+'<br><small>'+p.count+' 段 · '+audio.mb(p.size)+'</small><div id="dl-'+k+'"></div></div>'+(audio.saved.has(p.path)?btn('remove:'+k,'已下载 · 删除','link'):btn('download:'+k,icon('download')+' 下载','link'))+'</div>').join('')+note('共享音频只存一份。单包可能引用其他词表的例句，完全离线请下载全部。未下载时按需读取当前片段。删除音频不会删除学习记录。')+'</main>'
 }
 function profile(){
  return '<main><h2>我的</h2><div class="row"><b>今日学习</b>'+btn('history','答题记录','link')+'</div>'+['v','g'].map(k=>{
@@ -188,7 +188,7 @@ function profile(){
  note('FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
  '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+
  btn('packs','离线资源与音频管理','wide outline')+note(offline)+'<h3>学习数据</h3>'+note('仅保存在此浏览器。请定期备份，在切换设备、清理缓存或重新安装前导出。')+
- '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.3 · 个人学习版')+'</main>'
+ '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.3.1 · 个人学习版')+'</main>'
 }
 function detail(){
  let u=U[focusId]
@@ -197,7 +197,7 @@ function detail(){
 function render(reset=true){
  const y=window.scrollY
  app.innerHTML=({study,detail,lib:library,me:profile,history,packs:resources})[page]()+nav()
- theme();window.scrollTo(0,reset?0:y)
+ theme();audio.warm();if(page==="packs")audio.probe();window.scrollTo(0,reset?0:y)
 }
 function navigate(k){
  tab=k;special=null;hidden=false

@@ -39,30 +39,135 @@ export async function download(name,prog){
 }
 export async function remove(n){
  if(busy)throw Error('请等下载结束后再删除')
- let p=atlas.packs[n].path;await soundWrite(p);saved.delete(p);mem.delete(n)
+ let p=atlas.packs[n].path;await soundWrite(p);saved.delete(p);mem.delete(n);clearClips(n)
+}
+
+// All v1 MP3s have at least 372 ms of lead-in. Leave a margin for quiet onsets.
+const lead=.29,clips=new Map(),pending=new Map(),localReads=new Map()
+let current,cancel,probeURL
+function clearClips(pack){
+ for(const [key,c] of clips)if(atlas.index[key][0]===pack){URL.revokeObjectURL(c.url);clips.delete(key)}
+}
+async function range(name,start,len){
+ const p=atlas.packs[name]
+ if(saved.has(p.path)||mem.has(name)){
+  if(!localReads.has(name))localReads.set(name,bytes(name).finally(()=>localReads.delete(name)))
+  const data=await localReads.get(name)
+  return data.slice(start,start+len)
+ }
+ const end=start+len-1
+ const r=await fetch(p.path,{headers:{Range:'bytes='+start+'-'+end}})
+ if(!r.ok)throw Error('音频请求失败 '+r.status)
+ const b=await r.arrayBuffer()
+ if(r.status===206&&b.byteLength===len&&r.headers.get('Content-Range')==='bytes '+start+'-'+end+'/'+p.size)return b
+ if(r.status===200&&b.byteLength===p.size)return b.slice(start,start+len)
+ throw Error('音频片段不完整，请下载对应资源包')
+}
+function prepare(key){
+ if(clips.has(key))return Promise.resolve(clips.get(key))
+ if(pending.has(key))return pending.get(key)
+ const job=range(...atlas.index[key]).then(data=>{
+  const url=URL.createObjectURL(new Blob([data],{type:'audio/mpeg'}))
+  const el=new Audio()
+  el.preload='auto';el.src=url;el.load()
+  const c={el,url,data}
+  clips.set(key,c)
+  if(clips.size>16)for(const [k,v] of clips){
+   if(v.el!==current&&k!==key){URL.revokeObjectURL(v.url);clips.delete(k);break}
+  }
+  return c
+ }).finally(()=>pending.delete(key))
+ pending.set(key,job);return job
+}
+export function warm(){
+ for(const b of document.querySelectorAll('[data-a^="play:"]')){
+  const key=b.dataset.a.slice(5)
+  if(atlas.index[key])prepare(key).catch(()=>{})
+ }
+}
+function session(){
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
 }
 export function stop(){
- seq++;if(source){try{source.stop()}catch{}source=null}
+ seq++
+ cancel?.();cancel=null
+ if(current){current.pause();current=null}
+ if(source){try{source.stop()}catch{}source=null}
  document.querySelectorAll('.playing').forEach(b=>b.classList.remove('playing'))
 }
-export function rate(speed){if(source)source.playbackRate.value=speed}
+export function rate(speed){
+ if(current)current.playbackRate=speed
+ if(source)source.playbackRate.value=speed
+}
+function native(c,s,player){
+ const a=current=player||c.el
+ return new Promise((resolve,reject)=>{
+  let timer
+  function done(err){
+   clearTimeout(timer)
+   a.onended=a.onerror=a.onplaying=a.onloadedmetadata=null
+   if(cancel===abort)cancel=null
+   if(err){a.pause();reject(err)}else resolve()
+  }
+  const abort=()=>done()
+  cancel=abort
+  const seek=()=>{try{a.currentTime=lead}catch{}}
+  a.onended=()=>done()
+  a.onerror=()=>done(Error('系统播放器无法读取 MP3'))
+  a.onplaying=()=>{clearTimeout(timer);timer=setTimeout(()=>done(Error('音频播放中断')),18000)}
+  timer=setTimeout(()=>done(Error('系统播放器启动超时')),3000)
+  if(a.src!==c.url)a.src=c.url
+  if(a.readyState>=1)seek();else a.onloadedmetadata=seek
+  a.muted=false;a.volume=1;a.playbackRate=s.speed
+  try{a.play()?.catch(e=>{if(cancel===abort)done(e)})}catch(e){done(e)}
+ })
+}
+async function fallback(c,s,turn){
+ if(!ctx||ctx.state==='closed')ctx=new (window.AudioContext||window.webkitAudioContext)()
+ await Promise.race([ctx.resume(),new Promise((_,no)=>setTimeout(()=>no(Error('音频会话被暂停，请再点一次')),1600))])
+ const buf=await ctx.decodeAudioData(c.data.slice(0))
+ if(turn!==seq)return
+ source=ctx.createBufferSource();source.buffer=buf;source.playbackRate.value=s.speed;source.connect(ctx.destination)
+ await new Promise(done=>{source.onended=done;source.start(0,lead)})
+}
 export async function play(list,s){
- stop()
- let turn=seq
+ stop();session()
+ let turn=seq,player
  try{
- ctx??=new (window.AudioContext||window.webkitAudioContext)()
- await ctx.resume()
- for(let key of list){
- if(turn!==seq)break
- let [pack,offset,len]=atlas.index[key]
- let btn=document.querySelector('[data-a="play:'+key+'"]')
- btn?.classList.add('playing')
- let data=await bytes(pack)
- let buffer=await ctx.decodeAudioData(data.slice(offset,offset+len))
- if(turn!==seq)break
- source=ctx.createBufferSource();source.buffer=buffer;source.playbackRate.value=s.speed;source.connect(ctx.destination)
- await new Promise(done=>{source.onended=done;source.start()})
- btn?.classList.remove('playing')
+ for(const key of list){
+  if(turn!==seq)return
+  const buttons=document.querySelectorAll('[data-a="play:'+key+'"]')
+  buttons.forEach(b=>b.classList.add('playing'))
+  const c=clips.get(key)||await prepare(key)
+  if(turn!==seq)return
+  try{await native(c,s,player);player=current}
+  catch(e){
+   if(turn!==seq)return
+   if(e.name==='NotAllowedError')throw Error('发音已就绪，请再点一次播放')
+   await fallback(c,s,turn)
+  }
+  if(turn!==seq)return
+  buttons.forEach(b=>b.classList.remove('playing'))
  }
- }catch(e){stop();cb(navigator.onLine?'播放失败，请检查音频包或重新登录':'此段音频尚未下载，请联网后在「我的」下载')}
+ }catch(e){
+ if(turn!==seq)return
+ stop();cb(navigator.onLine?'播放失败 · '+e.message:'请检查是否已下载对应音频 · '+e.message)
+ }
+}
+export async function probe(){
+ const a=document.querySelector('#probe'),msg=document.querySelector('#probeMsg')
+ if(!a)return
+ const key='36296059cca8b7c7c7a5'
+ try{
+ const c=await prepare(key)
+ if(!a.isConnected)return
+ if(probeURL)URL.revokeObjectURL(probeURL)
+ probeURL=URL.createObjectURL(new Blob([c.data],{type:'audio/mpeg'}))
+ a.onplay=session
+ a.onplaying=()=>msg.textContent='正在播放 wonder'
+ a.onended=()=>msg.textContent='播放已结束。若仍无声，请检查媒体音量与音频输出设备。'
+ a.onerror=()=>msg.textContent='系统播放错误 '+a.error?.code
+ a.src=probeURL
+ msg.textContent='wonder · '+(saved.has(atlas.packs.verbs.path)?'动词包已下载':'在线音频')+' · 点击下方播放'
+ }catch(e){msg.textContent='试听载入失败 · '+e.message}
 }
