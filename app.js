@@ -302,7 +302,7 @@ function resources(){
  packs().map(([k,p])=>'<div class="row item"><div>'+audio.names[k]+'<br><small>'+p.count+' 段 · '+audio.mb(p.size)+'</small><div id="dl-'+k+'"></div></div>'+(audio.saved.has(p.path)?btn('remove:'+k,'已下载 · 删除','link'):btn('download:'+k,icon('download')+' 下载','link'))+'</div>').join('')+note('共享音频只存一份。单包可能引用其他词表的例句，完全离线请下载全部。未下载时按需读取当前片段。删除音频不会删除学习记录。')+'</main>'
 }
 function voiceOptions(){
- return '<h3>发音</h3><label>点开词条自动发音'+select('autovoice',{on:'开启',off:'关闭'},s.autovoice||'on')+'</label><label>播放方式'+select('player',{short:'短音效优先',media:'系统播放器'},s.player||'short')+'</label>'+note('单次原速发音优先使用短音效。静音模式下若听不到声音，请切换系统播放器。倍速和连续播放使用系统播放器。')
+ return '<h3>发音</h3><label>点开词条自动发音'+select('autovoice',{on:'开启',off:'关闭'},s.autovoice||'on')+'</label><label>播放方式'+select('player',{media:'系统播放器',effectOptIn:'短音效（实验）'},s.player==='effectOptIn'?'effectOptIn':'media')+'</label>'+note(s.player==='effectOptIn'?'部分 iPhone 在短音效模式下可能无声。若听不到，请切回系统播放器。':'系统播放器可能显示在灵动岛。')+'<div class="row"><span>试听 · chance</span>'+play(W['w-chance'].audio)+'</div>'
 }
 function profile(){
  return '<main><h2>我的</h2><div class="row"><b>今日学习</b>'+btn('history','答题记录','link')+'</div>'+['v','g'].map(k=>{
@@ -312,7 +312,7 @@ function profile(){
  note('FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
  '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>配色'+select('palette',{mist:'青雾',sand:'暖砂',blue:'远海'},s.palette||'mist')+'</label><label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+
  voiceOptions()+btn('storage','存储管理','wide outline')+btn('packs','离线资源与音频管理','wide outline')+note(offline)+'<h3>学习数据</h3>'+note('仅保存在此浏览器。请定期备份，在切换设备、清理缓存或重新安装前导出。')+
- '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.6.0 · 个人学习版')+'</main>'
+ '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.6.1 · 个人学习版')+'</main>'
 }
 function detail(){
  let u=U[focusId]
@@ -484,6 +484,7 @@ document.addEventListener('change',async e=>{
  let k=id==='speedSheet'?'speed':id
  if(!e.target.checkValidity()||!value){e.target.value=s[k];toast('请输入范围内的整数');return}
  s[k]=['theme','palette','wordLimit','player','autovoice'].includes(k)?value:+value;audio.rate(s.speed)
+ if(k==='player')audio.stop()
  if(k==='wordLimit')suspended.delete('v')
  if(k==="guard"){audio.setGuard(s.guard);audio.warm()}
  try{await save(s);if(page==='me')render(false);toast('已保存')}catch{toast('保存失败')}

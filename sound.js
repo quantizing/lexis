@@ -107,7 +107,6 @@ function session(type='playback'){
 }
 export function stop(){
  seq++
- session('auto')
  cancel?.();cancel=null
  if(current){current.pause();current=null}
  if(source){try{source.stop()}catch{}source=null}
@@ -176,7 +175,7 @@ export async function refreshSaved(){
 export async function play(list,s){
  document.querySelector('#probe')?.pause()
  stop()
- const short=s.player!=='media'&&s.speed===1&&list.length===1
+ const short=s.player==='effectOptIn'&&s.speed===1&&list.length===1
  session(short?'transient':'playback')
  const ready=short?resume():null
  let turn=seq,player
@@ -193,7 +192,7 @@ export async function play(list,s){
   }
   if(turn!==seq)return
   if(!played){
-  session()
+  if(short)session()
   try{await native(c,s,player);player=current}
   catch(e){
    if(turn!==seq)return
@@ -208,7 +207,7 @@ export async function play(list,s){
  }catch(e){
  if(turn!==seq)return
  stop();cb(navigator.onLine?'播放失败 · '+e.message:'请检查是否已下载对应音频 · '+e.message)
- }finally{if(turn===seq)session('auto')}
+ }finally{if(short&&turn===seq)session('auto')}
 }
 export async function probe(){
  const a=document.querySelector('#probe'),msg=document.querySelector('#probeMsg')
