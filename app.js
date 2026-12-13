@@ -176,7 +176,9 @@ const packs=()=>Object.entries(A.packs)
 function resources(){
  let total=packs().reduce((n,[k,p])=>n+p.size,0),local=packs().reduce((n,[k,p])=>n+(audio.saved.has(p.path)?p.size:0),0)
  return '<main>'+btn('profile','返回我的','link')+'<h2>离线资源</h2>'+note(offline)+'<a href="./offline.html">检查离线启动</a>'+
- '<h3>系统播放器试听</h3><p id="probeMsg" class="muted">正在准备发音…</p><audio id="probe" controls playsinline style="width:100%"></audio><p>已下载 '+audio.mb(local)+' / '+audio.mb(total)+'</p><progress max="'+total+'" value="'+local+'"></progress>'+
+ '<label>首音保护'+select('guard',{0:'关闭',15:'标准 · 0.36 秒',30:'加长 · 0.72 秒'},[0,15,30].includes(s.guard)?s.guard:15)+'</label>'+note('在学习音频前加入短暂停顿，不改变语速。若开头仍不清楚，请选加长。')+
+ '<div class="row"><b>chance · 学习播放器</b>'+play(W['w-chance'].audio)+'</div>'+
+ '<h3>系统播放器试听 · 原音 1×</h3><p id="probeMsg" class="muted">正在准备发音…</p><audio id="probe" controls playsinline style="width:100%"></audio><p>已下载 '+audio.mb(local)+' / '+audio.mb(total)+'</p><progress max="'+total+'" value="'+local+'"></progress>'+
  (total===local?note('全部音频包已下载'):btn('download:all','下载全部音频','primary wide'))+
  packs().map(([k,p])=>'<div class="row item"><div>'+audio.names[k]+'<br><small>'+p.count+' 段 · '+audio.mb(p.size)+'</small><div id="dl-'+k+'"></div></div>'+(audio.saved.has(p.path)?btn('remove:'+k,'已下载 · 删除','link'):btn('download:'+k,icon('download')+' 下载','link'))+'</div>').join('')+note('共享音频只存一份。单包可能引用其他词表的例句，完全离线请下载全部。未下载时按需读取当前片段。删除音频不会删除学习记录。')+'</main>'
 }
@@ -188,7 +190,7 @@ function profile(){
  note('FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
  '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+
  btn('packs','离线资源与音频管理','wide outline')+note(offline)+'<h3>学习数据</h3>'+note('仅保存在此浏览器。请定期备份，在切换设备、清理缓存或重新安装前导出。')+
- '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.3.2 · 个人学习版')+'</main>'
+ '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.3.3 · 个人学习版')+'</main>'
 }
 function detail(){
  let u=U[focusId]
@@ -311,7 +313,7 @@ async function action(b){
  case 'removeYes':await audio.remove(x);sheet.close();render(false);break
  case 'backup':backup();break
  case 'restore':$('#restore').click();break
- case 'confirm':if(pending){await save(pending,null,true);s=pending;pending=null;sorted=order();sheet.close();navigate('me');toast('备份已恢复')}break
+ case 'confirm':if(pending){await save(pending,null,true);s=pending;audio.setGuard(s.guard);pending=null;sorted=order();sheet.close();navigate('me');toast('备份已恢复')}break
  }
 }
 document.addEventListener('click',e=>{
@@ -334,10 +336,11 @@ document.addEventListener('change',async e=>{
  e.target.value=''
  }else if(['kind','level','chapter','state'].includes(id)){
  form[id]=value;if(id==='kind')form.chapter='';limit=35;render()
- }else if(['v','g','ret','speed','speedSheet','theme'].includes(id)){
+ }else if(['v','g','ret','guard','speed','speedSheet','theme'].includes(id)){
  let k=id==='speedSheet'?'speed':id
  if(!e.target.checkValidity()||!value){e.target.value=s[k];toast('请输入范围内的整数');return}
  s[k]=k==='theme'?value:+value;audio.rate(s.speed)
+ if(k==="guard"){audio.setGuard(s.guard);audio.warm()}
  try{await save(s);if(page==='me')render(false);toast('已保存')}catch{toast('保存失败')}
  }
 })
@@ -355,6 +358,7 @@ async function boot(){
  s={...fresh(),...await read('data',1),logs:await read('log',undefined,'getAll')}
  sorted=order()
  await audio.init(A,toast)
+ audio.setGuard(s.guard)
  navigate('v')
  try{
  if(!('serviceWorker'in navigator))throw Error()

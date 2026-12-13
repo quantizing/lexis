@@ -43,7 +43,24 @@ export async function remove(n){
 }
 
 const clips=new Map(),pending=new Map(),localReads=new Map()
-let current,cancel,probeURL
+let current,cancel,probeURL,guard=15
+// V1 clips are 24 kHz mono MPEG-2 Layer III, 56 kb/s, 576 samples/frame.
+// Empty frames keep the media clock running before the unchanged recording.
+function protectedClip(raw){
+ const src=new Uint8Array(raw)
+ if(!guard||src.length%168||new DataView(raw).getUint32(0)!==0xfff374c4)return raw
+ const bytes=new Uint8Array(guard*168+src.length)
+ for(let i=0;i<guard;i++)bytes.set(src.subarray(0,4),168*i)
+ bytes.set(src,guard*168)
+ return bytes.buffer
+}
+export function setGuard(value){
+ const n=[0,15,30].includes(value)?value:15
+ if(n===guard)return
+ stop();guard=n
+ for(const c of clips.values())URL.revokeObjectURL(c.url)
+ clips.clear()
+}
 function clearClips(pack){
  for(const [key,c] of clips)if(atlas.index[key][0]===pack){URL.revokeObjectURL(c.url);clips.delete(key)}
 }
@@ -65,11 +82,12 @@ async function range(name,start,len){
 function prepare(key){
  if(clips.has(key))return Promise.resolve(clips.get(key))
  if(pending.has(key))return pending.get(key)
- const job=range(...atlas.index[key]).then(data=>{
+ const job=range(...atlas.index[key]).then(raw=>{
+  const data=protectedClip(raw)
   const url=URL.createObjectURL(new Blob([data],{type:'audio/mpeg'}))
   const el=new Audio()
   el.preload='auto';el.src=url;el.load()
-  const c={el,url,data}
+  const c={el,url,data,raw}
   clips.set(key,c)
   if(clips.size>16)for(const [k,v] of clips){
    if(v.el!==current&&k!==key){URL.revokeObjectURL(v.url);clips.delete(k);break}
@@ -129,6 +147,7 @@ async function fallback(c,s,turn){
  await new Promise(done=>{source.onended=done;source.start(0)})
 }
 export async function play(list,s){
+ document.querySelector('#probe')?.pause()
  stop();session()
  let turn=seq,player
  try{
@@ -155,18 +174,18 @@ export async function play(list,s){
 export async function probe(){
  const a=document.querySelector('#probe'),msg=document.querySelector('#probeMsg')
  if(!a)return
- const key='36296059cca8b7c7c7a5'
+ const key='6cb09fe72a3471a776f9'
  try{
  const c=await prepare(key)
  if(!a.isConnected)return
  if(probeURL)URL.revokeObjectURL(probeURL)
- probeURL=URL.createObjectURL(new Blob([c.data],{type:'audio/mpeg'}))
- a.onplay=session
- a.onplaying=()=>msg.textContent='正在播放 wonder'
+ probeURL=URL.createObjectURL(new Blob([c.raw],{type:'audio/mpeg'}))
+ a.onplay=()=>{stop();session()}
+ a.onplaying=()=>msg.textContent='正在播放 chance'
  a.onended=()=>msg.textContent='播放已结束。若仍无声，请检查媒体音量与音频输出设备。'
  a.onerror=()=>msg.textContent='系统播放错误 '+a.error?.code
  a.src=probeURL
- msg.textContent='wonder · '+(saved.has(atlas.packs.verbs.path)?'动词包已下载':'在线音频')+' · 点击下方播放'
+ msg.textContent='chance · '+(saved.has(atlas.packs.nouns.path)?'名词包已下载':'在线音频')+' · 点击下方播放'
  }catch(e){msg.textContent='试听载入失败 · '+e.message}
 }
 
