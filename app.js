@@ -25,7 +25,7 @@ const select=(id,opts,value)=>'<select id="'+id+'">'+Object.entries(opts).map(([
 const labels={v:'单词',g:'语法',lib:'知识库',me:'我的'},types={word:'单词',phrase:'固定搭配',core:'核心语法',compare:'语法辨析',pattern:'实用句型',myv:'自建单词',myg:'自建语法'}
 const modes={meaning:'英译中',active:'中译英',hear:'声音识别',spell:'听写拼写',blank:'例句填空',recall:'结构回忆',gap:'结构填空',choice:'语法辨析',rewrite:'句子变形',correct:'错误纠正',translate:'主动构句'}
 const ratings=['','忘记了','困难','记得','熟练']
-const logo='<span class="logo">Lexis<span>.</span></span>'
+const logo='<span class="logo"><svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="20" cy="20" rx="8.4" ry="18" transform="rotate(0 20 20)"/><ellipse cx="20" cy="20" rx="8.4" ry="18" transform="rotate(45 20 20)"/><ellipse cx="20" cy="20" rx="8.4" ry="18" transform="rotate(90 20 20)"/><ellipse cx="20" cy="20" rx="8.4" ry="18" transform="rotate(135 20 20)"/></svg>Lexis</span>'
 const note=(s)=>'<p class="muted">'+esc(s)+'</p>',unique=a=>[...new Set(a)]
 let s,D,A,U,W,E,T,tab='v',track='v',page='study',queue='new',cur,special,focusId,back='lib',hidden=false,timer,loading=false,offline='正在检查离线资源',pending,month=new Date(),historyDay='',limit=35,form={q:'',kind:'',level:'',chapter:'',state:''},libTop=0
 function toast(t){let n=$('#toast');n.textContent=t;n.className='on';clearTimeout(timer);timer=setTimeout(()=>n.className='',3200)}
@@ -49,7 +49,7 @@ const nav=()=>'<nav>'+Object.entries(labels).map(([k,v])=>btn('nav:'+k,icon(k)+v
 const stars=u=>ib('star:'+u.id,'star',s.stars[u.id]?'取消收藏':'收藏',s.stars[u.id]?'marked':'')
 function theme(){
  let dark=s.theme==='dark'||(s.theme==='auto'&&media.matches)
- document.body.classList.toggle('dark',dark);$('meta[name="theme-color"]').content=dark?'#182723':'#f9faf6'
+ document.body.classList.toggle('dark',dark);$('meta[name="theme-color"]').content=dark?'#17181e':'#fafaf9'
  
 }
 function pick(){
@@ -78,7 +78,7 @@ function question(){
  let {u,mode,task,ex,flip}=cur,w=W[u.wid],content='',form='',answer
  let type=types[u.kind]+'　·　'+u.level
  if(mode==='meaning'){
- content='<h1 style="--size:'+Math.min(16,158/u.en.split(' ').reduce((a,t)=>Math.max(a,t.length),1))+'vw" class="'+(u.en.length>12?'medium':'')+'">'+esc(u.en)+'</h1>'+(w?'<div class="pron">'+(w.us?'/'+esc(w.us)+'/':'')+play(w.audio)+'</div>':'')
+ content='<h1 style="--size:'+Math.min(22,153/u.en.split(' ').reduce((a,t)=>Math.max(a,t.length),1))+'vw" class="'+(u.en.length>12?'medium':'')+'">'+esc(u.en)+'</h1>'+(w?'<div class="pron">'+(w.us?'/'+esc(w.us)+'/':'')+play(w.audio)+'</div>':'')
  if(ex)content+='<div class="context"><span>'+highlight(ex.en,u.gaps[ex.id]||u.en)+'</span>'+play(ex.audio)+'</div>'
  }else if(mode==='hear'||mode==='spell')content=ib('play:'+w.audio,'play','播放听写','bigplay')+note(mode==='hear'?'听发音，回想单词和含义':'听发音，写出英文')
  else if(mode==='active')content='<h2>'+esc(u.zh)+'</h2>'+note(u.chapter+' · '+(w?.pos||'英文'))
@@ -188,7 +188,7 @@ function profile(){
  note('FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
  '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+
  btn('packs','离线资源与音频管理','wide outline')+note(offline)+'<h3>学习数据</h3>'+note('仅保存在此浏览器。请定期备份，在切换设备、清理缓存或重新安装前导出。')+
- '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.2 · 个人学习版')+'</main>'
+ '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.3 · 个人学习版')+'</main>'
 }
 function detail(){
  let u=U[focusId]
