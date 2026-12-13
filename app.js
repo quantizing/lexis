@@ -93,7 +93,7 @@ function question(){
  }else content='<h2>'+esc(u.zh)+'</h2>'
  if(!['hear','meaning','choice','recall'].includes(mode))form='<textarea id="answer" rows="2" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="输入英文，或在心里作答">'+esc(cur.input)+'</textarea>'
  let name=mode==='meaning'?type:types[u.kind]===modes[mode]?modes[mode]:types[u.kind]+'　·　'+modes[mode]
- return '<section class="focus"><div class="caption">'+name+'</div><div class="bodyq">'+content+'</div>'+form+
+ return '<section class="focus">'+(name===special?.name?'':'<div class="caption">'+name+'</div>')+'<div class="bodyq">'+content+'</div>'+form+
  (mode==='choice'?'':'<div class="actions">'+btn('reveal',mode==='meaning'?'查看释义':mode==='recall'?'查看结构':'查看答案','primary')+'</div>')+'</section>'
 }
 function highlight(t,target){
@@ -144,15 +144,16 @@ function result(){
  const feedback=input?(norm(ans)===norm(input)?'与参考答案一致':task?.other?'本次选择不符合情境':mode==='spell'?'请核对拼写':'表达不同，请按含义和用法自评'):''
  const sample=task?.example?E[task.example]:task&&mode!=='recall'?u.examples.map(id=>E[id]).find(e=>norm(e.en)===norm(ans)):ex
  const title=task?ans:mode==='blank'?ans:u.en
+ const pair=task?.other?field(input===ans?'对照表达':'你的选择',task.other):''
  const body=task?'<div class="definition">'+esc(task.why||u.meaning)+'</div>':
  '<div class="gloss">'+(w?pos(w.pos):'')+esc(u.zh)+'</div>'+'<div class="definition">'+esc(u.meaning)+'</div>'
  const summary='<div class="row minibar">'+btn('again','回看题目','link')+(special?'<small>'+(special.i+1)+' / '+special.items.length+'</small>':'')+'<div>'+ib('note:'+u.id,'note','笔记')+stars(u)+'</div></div>'
  const inlineAudio=sample&&norm(sample.en)===norm(title)
  const heading='<div class="heading '+(title.length>20?'long':'')+'">'+esc(title)+(inlineAudio?play(sample.audio):mode==='blank'?'':play(w?.audio))+'</div>'
- const hint=task?'<small>'+esc(u.zh)+' · '+modes[mode]+'</small>':''
+ const hint=task?'<small>'+esc(u.zh)+' · '+(task.other?(input===ans?'选择正确':'再辨一辨'):modes[mode])+'</small>':''
  const extra=btn('detail:'+u.id,task?'语法详解　›':w?'完整释义与用法　›':'查看详情　›','link')
- return '<main class="entry review">'+summary+'<section class="solution">'+hint+heading+(w?.us&&mode!=='blank'?'<div class="ipa">/'+esc(w.us)+'/</div>':'')+body+
- (input?'<aside class="response">'+field('你的答案',input)+note(feedback)+'</aside>':'')+
+ return '<main class="entry review">'+summary+'<section class="solution">'+hint+heading+pair+(w?.us&&mode!=='blank'?'<div class="ipa">/'+esc(w.us)+'/</div>':'')+body+
+ (input&&!task?.other?(norm(ans)===norm(input)?note(feedback):'<aside class="response">'+field('你的答案',input)+note(feedback)+'</aside>'):'')+
  (inlineAudio?note(sample.zh):sample?example(sample,u):'')+field('笔记',s.notes[u.id])+
  '<div class="row">'+extra+btn('hard:'+u.id,s.hard[u.id]?'移出生词本':'加入生词本','link')+'</div>'+
  (!special?btn('skip:'+u.id,'已掌握，跳过','skipLink'):special.block?note('本组按最低自评安排复习。'):'')+'</section></main>'+
@@ -229,7 +230,7 @@ function profile(){
  note('FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
  '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+
  btn('packs','离线资源与音频管理','wide outline')+note(offline)+'<h3>学习数据</h3>'+note('仅保存在此浏览器。请定期备份，在切换设备、清理缓存或重新安装前导出。')+
- '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.4.0 · 个人学习版')+'</main>'
+ '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.4.1 · 个人学习版')+'</main>'
 }
 function detail(){
  let u=U[focusId]
