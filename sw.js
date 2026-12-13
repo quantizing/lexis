@@ -1,4 +1,4 @@
-const version='lexis-pages-v2'
+const version='lexis-pages-v2b'
 const files=["./", "./192.png", "./512.png", "./app.js", "./app.webmanifest", "./apple.png", "./audio.json", "./fsrs-license.txt", "./fsrs.mjs", "./guide.html", "./highlands.jpg", "./index.html", "./lake.jpg", "./lessons.json", "./offline.html", "./offline.js", "./sound.js", "./state.js", "./style.css"]
 const urls=files.map(f=>new URL(f,self.registration.scope).href)
 self.addEventListener('install',e=>e.waitUntil((async()=>{
