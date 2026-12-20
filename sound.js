@@ -101,9 +101,27 @@ export function warm(){
 function session(type='playback'){
  try{if(navigator.audioSession)navigator.audioSession.type=type}catch{}
 }
+let lastRoute=''
+export const route=()=>lastRoute
+function reportRoute(engine){
+ let type
+ try{type=navigator.audioSession?.type}catch{}
+ lastRoute=engine+' · '+(type||'浏览器未提供会话类型')
+ const el=document.querySelector('#route')
+ if(el)el.textContent=lastRoute
+}
+function idle(turn){
+ if(turn!==seq)return
+ const release=()=>{if(turn===seq)session('auto')}
+ if(ctx&&ctx.state==='running')ctx.suspend().then(release,release)
+ else release()
+}
 export function stop(){
+ halt()
+ idle(seq)
+}
+function halt(){
  seq++
- session("auto")
  cancel?.();cancel=null
  if(current){current.pause();current=null}
  if(source){try{source.stop()}catch{}source=null}
@@ -129,7 +147,7 @@ function native(c,s,player){
   cancel=abort
   a.onended=()=>done()
   a.onerror=()=>done(Error('系统播放器无法读取 MP3'))
-  a.onplaying=()=>{clearTimeout(timer);timer=setTimeout(()=>done(Error('音频播放中断')),18000)}
+  a.onplaying=()=>{reportRoute('系统播放器');clearTimeout(timer);timer=setTimeout(()=>done(Error('音频播放中断')),18000)}
   timer=setTimeout(()=>done(Error('系统播放器启动超时')),3000)
   if(a.src!==c.url)a.src=c.url
   if(a.currentTime>0)a.currentTime=0
@@ -168,7 +186,7 @@ async function effect(c,turn,speed=1){
  cancel=abort
  node.onended=()=>finish()
  timer=setTimeout(()=>finish(Error('播放中断')),buf.duration*1000/.75+3000)
- try{node.start()}catch(e){finish(e)}
+ try{node.start();reportRoute('Web Audio')}catch(e){finish(e)}
  })
 }
 export async function refreshSaved(){
@@ -180,9 +198,9 @@ export async function refreshSaved(){
 export const effectMode=s=>s.player==='effectOptIn'||(s.player!=='media'&&(/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))
 export async function play(list,s){
  document.querySelector('#probe')?.pause()
- stop()
+ halt()
  const short=effectMode(s)
- session(short?'auto':'playback')
+ session(short?'transient':'playback')
  const ready=short?resume():null
  let turn=seq,player
  try{
@@ -211,7 +229,7 @@ export async function play(list,s){
  }catch(e){
  if(turn!==seq)return
  stop();cb(navigator.onLine?'播放失败 · '+e.message:'请检查是否已下载对应音频 · '+e.message)
- }finally{if(turn===seq){current=null;session('auto')}}
+ }finally{if(turn===seq){current=null;idle(turn)}}
 }
 export async function probe(){
  const a=document.querySelector('#probe'),msg=document.querySelector('#probeMsg')
@@ -222,7 +240,7 @@ export async function probe(){
  if(!a.isConnected)return
  if(probeURL)URL.revokeObjectURL(probeURL)
  probeURL=URL.createObjectURL(new Blob([c.raw],{type:'audio/mpeg'}))
- a.onplay=()=>{stop();session()}
+ a.onplay=()=>{halt();session();reportRoute('系统试听')}
  a.onpause=()=>session('auto')
  a.onplaying=()=>msg.textContent='正在播放 chance'
  a.onended=()=>msg.textContent='播放已结束。若仍无声，请检查媒体音量与音频输出设备。'
