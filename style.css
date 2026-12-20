@@ -401,3 +401,21 @@ body.dark,body.sand,body.blue{--nav:var(--bg)}
 .shelf{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:14px;color:var(--green)}
 .shelf button:last-child{font-weight:600}
 @media(max-width:370px){.shelf{font-size:13px}nav button{font-size:12px}.intent p{font-size:18px}}
+
+/* Chunk reading and production */
+.chunks{max-width:640px;line-height:1.65}
+.chunks .lead{margin:clamp(26px,6svh,74px) 0 clamp(38px,7svh,74px)}
+.chunks h1{font:600 clamp(32px,8vw,52px)/1.17 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.035em;margin:12px 0 23px;text-wrap:balance}
+.chunks .piece{margin:clamp(28px,6svh,70px) 0 26px}
+.chunks .piece h2{font-size:clamp(24px,5vw,34px);line-height:1.5;margin:18px 0 32px;font-weight:550}
+.chunks .piece p{color:var(--muted);line-height:1.8}
+.chunks .primary{border-radius:32px;padding-inline:36px}
+.chunks .stem,.chunks .piece .stem{font:500 clamp(23px,5vw,32px)/1.4 Georgia,serif;color:var(--ink);margin:12px 0}
+.chunks .caption,.chunks .eyebrow{font-size:13px;letter-spacing:.09em;color:var(--green);font-weight:600;margin:0 0 12px}
+.chunks .eyebrow{margin:0;letter-spacing:.17em}
+.chunks .exerciseRow{min-height:54px;padding:11px 0;font-size:17px}
+.chunks summary{color:var(--green);cursor:pointer;padding:12px 0}
+.chunks.test{padding-bottom:calc(122px + env(safe-area-inset-bottom))}
+.chunks .example{margin-block:6px}
+.chunks .wide.link{justify-content:center}
+.chunks .speak{flex:none}

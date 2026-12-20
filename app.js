@@ -1,3 +1,4 @@
+import {chunks,scenes} from './chunks.js'
 import {more} from './dictionary.js'
 import {fresh,day,connect,read,save,groupSchedule,queues,valid} from './state.js'
 import * as audio from './sound.js'
@@ -27,8 +28,8 @@ const btn=(a,label,cl='',title='')=>'<button class="'+cl+'" data-a="'+esc(a)+'" 
 const ib=(a,ic,label,cl='')=>btn(a,icon(ic),'ib '+cl,label)
 const play=id=>id?ib('play:'+id,'play','播放发音','speak'):''
 const select=(id,opts,value)=>'<select id="'+id+'">'+Object.entries(opts).map(([k,v])=>'<option value="'+esc(k)+'" '+(k==value?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>'
-const labels={g:'语法',p:'句型',train:'训练',lib:'知识库',me:'我的',v:'单词'},types={word:'单词',phrase:'固定搭配',core:'核心语法',compare:'语法辨析',pattern:'实用句型',myv:'自建单词',myg:'自建语法'}
-const modes={meaning:'英译中',active:'中译英',hear:'声音识别',spell:'听写拼写',blank:'例句填空',recall:'结构回忆',gap:'结构填空',choice:'语法辨析',rewrite:'句子变形',correct:'错误纠正',translate:'主动构句'}
+const labels={ch:'语块',g:'语法',p:'句型',train:'训练',lib:'知识库',me:'我的',v:'单词'},types={word:'单词',phrase:'固定搭配',core:'核心语法',compare:'语法辨析',pattern:'实用句型',myv:'自建单词',myg:'自建语法'}
+const modes={readC:'理解语块',listenC:'听辨跟读',recite:'主动回忆',swap:'替换与应用',produce:'情景输出',scene:'综合情景',meaning:'英译中',active:'中译英',hear:'声音识别',spell:'听写拼写',blank:'例句填空',recall:'结构回忆',gap:'结构填空',choice:'语法辨析',rewrite:'句子变形',correct:'错误纠正',translate:'主动构句'}
 const ratings=['','忘记了','困难','记得','熟练']
 const note=(s)=>'<p class="muted">'+esc(s)+'</p>',unique=a=>[...new Set(a)]
 let s,D,A,U,W,E,T,tab='g',track='g',page='study',queue='new',cur,special,focusId,back='lib',hidden=false,timer,loading=false,offline='正在检查离线资源',pending,month=new Date(),historyDay='',limit=35,form={q:'',kind:'',level:'',chapter:'',state:''},libTop=0
@@ -50,7 +51,7 @@ const suspended=new Map()
 const list=t=>sorted.filter(u=>tier(u)===t),stats=t=>queues(s,list(t),t)
 const studied=id=>Object.keys(s.cards).some(k=>k.startsWith(id+':'))
 const wrong=id=>Object.keys(s.errors).some(k=>k.startsWith(id+':')&&s.errors[k])
-const nav=()=>'<nav>'+Object.entries(labels).filter(([k])=>k!=='v').map(([k,v])=>btn('nav:'+k,icon(k)+v,(k===tab||k==='lib'&&tab==='v')?'sel':'')).join('')+'</nav>'
+const nav=()=>'<nav>'+Object.entries(labels).filter(([k])=>['ch','g','train','me'].includes(k)).map(([k,v])=>btn('nav:'+k,icon(k==='ch'?'p':k)+v,(k===tab||k==='me'&&['lib','v'].includes(tab)||k==='g'&&tab==='p')?'sel':'')).join('')+'</nav>'
 const stars=u=>ib('star:'+u.id,'star',s.stars[u.id]?'取消收藏':'收藏',s.stars[u.id]?'marked':'')
 function theme(){
  let dark=s.theme==='dark'||(s.theme==='auto'&&media.matches)
@@ -91,7 +92,7 @@ const bar=(n,total)=>'<div class="hair" aria-hidden="true"><i style="width:'+Mat
 function top(st){
  if(special)return '<header class="drill">'+ib('end','close','退出')+'<b>'+esc(special.name)+'</b><small>'+Math.min(special.i+1,special.items.length)+' / '+special.items.length+'</small>'+bar(special.i,special.items.length)+'</header>'
  const today=day(),done=s.logs.filter(l=>belongs(l,track)&&l.day===today&&!l.new).length
- return '<header class="daily"><div class="switcher">'+btn('queue:new','新学 <b>'+countText(track,st.done)+'</b>',queue==='new'?'on':'')+btn('queue:due','复习 <b>'+st.due.length+'</b>',queue==='due'?'on':'')+'</div><div class="row tools">'+ib('listen','listen','听辨与播放设置')+(track==='v'?btn('practice',icon('tune')+'训练','training','单词专项训练'):ib('catalog:'+track,'lib','查看目录'))+'</div>'+(queue==='new'?(unlimited(track)?'':bar(st.done,s[track])):bar(done,done+st.due.length))+'</header>'
+ return '<header class="daily"><div class="switcher">'+btn('queue:new','新学 <b>'+countText(track,st.done)+'</b>',queue==='new'?'on':'')+btn('queue:due','复习 <b>'+st.due.length+'</b>',queue==='due'?'on':'')+'</div><div class="row tools">'+ib('listen','listen','听辨与播放设置')+(track==='v'?btn('practice',icon('tune')+'训练','training','单词专项训练'):btn('nav:'+(track==='g'?'p':'g'),track==='g'?'句型':'语法','link')+ib('catalog:'+track,'lib','查看目录'))+'</div>'+(queue==='new'?(unlimited(track)?'':bar(st.done,s[track])):bar(done,done+st.due.length))+'</header>'
 }
 function headword(u,w){
  const size=Math.min(15,132/Math.max(...u.en.split(' ').map(t=>t.length)))
@@ -200,10 +201,107 @@ function study(){
 let drillScope='',drillAmount=5
 const groups={'':'语法与句型',core:'核心语法',compare:'语法辨析',pattern:'实用句型'}
 const drills={translate:'从中文出发，组织完整的英文表达',choice:'结合语境，选择最贴切的表达',gap:'补全句子里的关键结构',rewrite:'换个结构，保留原意',correct:'找出错误并改写',recall:'回想表达意图对应的结构'}
+const C=Object.fromEntries([...chunks,...scenes].map(c=>[c.id,c]))
+const intents=unique(chunks.map(c=>c.intent))
+const levels=['未自评','读懂','听懂','主动回忆','灵活构句','真实交流']
+const level=c=>[1,2,3,4,5].includes(s.levels?.[c.id])?s.levels[c.id]:0
+const mark=c=>level(c)?'L'+level(c)+' · '+levels[level(c)]:'未自评'
+const cStats=()=>queues(s,chunks,'ch')
+const cRow=(action,title,desc='')=>btn(action,'<span>'+esc(title)+(desc?'<small>'+esc(desc)+'</small>':'')+'</span><i>›</i>','exerciseRow')
+const examples=c=>U[c.source].examples.slice(0,3).map(k=>E[k])
+let flow={},grammarPractice=false
+function directory(){
+ let {pool,due}=cStats(),chosen=flow.intent,items=chunks.filter(c=>c.intent===chosen)
+ if(chosen)return '<main class="chunks">'+btn('cc:home','‹　全部意图','link')+'<h2>'+chosen+'</h2>'+items.map(c=>cRow('cc:read:'+c.id,c.en,c.zh+'　·　'+c.type+'　·　'+mark(c))).join('')+'</main>'
+ return shore+'<main class="chunks"><div class="row"><b class="eyebrow">LEXIS　/　CHUNKS</b>'+ib('nav:lib','lib','知识库')+'</div>'+
+ '<div class="lead"><small>'+(due.length?'到期复习　·　'+due.length:pool.length?'下一组表达　/　'+pool[0].intent:'自由练习')+'</small><h1>'+(due.length?'试着说出来':pool[0]?.zh||'换个场景说')+'</h1>'+
+ btn(due.length?'cc:due':pool.length?'cc:read:'+pool[0].id:'nav:train',due.length?'开始复习':pool.length?'学习语块':'情景输出','primary')+'</div>'+
+ '<div class="row caption">按表达意图浏览<small>20 个语块</small></div>'+intents.map((t,i)=>cRow('cc:intent:'+i,t+'　'+chunks.filter(c=>c.intent===t).length)).join('')+'</main>'
+}
+function chunkPractice(){
+ return '<main class="chunks"><div class="row"><h2>语块训练</h2>'+btn('cc:grammar','语法与句型 ›','link')+'</div>'+
+ [['produce','情景输出','根据交流目的，自由说一到两句'],['recite','主动回忆','从中文说出完整英文'],['swap','替换构句','换个内容，或用固定表达接话'],['listenC','听辨跟读','先听整句，再揭晓原文']].map(([k,t,d])=>cRow('cc:run:'+k,t,d)).join('')+
+ '<h3>综合情景</h3>'+scenes.map((c,i)=>cRow('cc:scene:'+c.id,'0'+(i+1)+'　'+c.en,(+new Date(s.cards[c.id+':chunk']?.due)<=Date.now()?'到期复习　':'')+c.ids.filter(id=>level(C[id])).length+' / 3 已自评')).join('')+'</main>'
+}
+function nextMode(c){
+ let n=level(c),last=s.logs.findLast(l=>l.id===c.id)
+ if(last?.rating<=2)return 'recite'
+ return n<3?'recite':n===3?'swap':last?.mode==='produce'?'swap':'produce'
+}
+function chunkPage(){
+ let {id,mode,shown,ix=0}=flow,c=C[id]
+ if(!c)return directory()
+ let scene=!!c.ids,read=mode==='readC',listen=mode==='listenC',ex=scene?null:examples(c)[ix]
+ let top='<div class="row">'+ib('cc:exit','back','返回')+'<small>'+(scene?'综合情景':mode==='swap'&&c.type==='表达'?'情景接话':modes[mode])+'</small>'+btn('speed',s.speed+'×','link')+'</div>'
+ let title=t=>'<h1>'+esc(t)+'</h1>'
+ let grade='<div class="grading">'+['没想起','有困难','做到了','很轻松'].map((t,i)=>btn('cc:grade:'+(i+1),read?['没读懂','有疑问','读懂了','很轻松'][i]:listen?['没听懂','有困难','听懂了','很轻松'][i]:t)).join('')+'</div>'
+ let html=shore+'<main class="chunks test">'+top
+ if(read)return html+'<div class="piece"><small>'+c.intent+'　/　'+c.type+'　·　'+mark(c)+'</small>'+title(c.en)+'<b>'+c.zh+'</b><p>'+c.usage+'</p></div>'+
+ '<div class="row">'+btn('cc:audio','连播三句','link')+btn('cc:try:listenC','听辨跟读 ›','link')+'</div>'+
+ examples(c).map(e=>example(e,U[c.source])).join('')+
+ btn('cc:try:recite','主动回忆','primary wide')+btn('cc:try:swap',c.type==='表达'?'情景接话':'替换构句','link wide')+btn('cc:try:produce','情景输出','link wide')+
+ cRow('detail:'+c.grammar,'关联语法 · '+U[c.grammar].zh)+
+ '<details><summary>调整掌握层级</summary>'+note('按实际经历自评。仅在真实交流中自然用过，才选 L5。')+levels.map((t,i)=>btn('cc:level:'+i,(i?'L'+i+'　':'')+t,'rel wide')).join('')+'</details>'+grade+'</main>'
+ let q=listen?'听一遍，再跟读':mode==='recite'?ex.zh:mode==='swap'?c.swap:c.prompt
+ let answer=listen||mode==='recite'?ex.en:mode==='swap'?c.model:c.answer
+ let hint=scene?c.ids.map(k=>C[k].en).join('　/　'):c.en
+ html+='<section class="piece"><small>'+(scene?c.en:c.intent)+'　·　'+(listen?'听清后复述':scene?'连贯说三句':'先开口说')+'</small><h2>'+esc(q)+'</h2>'+
+ (listen?btn('play:'+ex.audio,icon('voice')+' 播放整句','outline'):mode==='swap'&&c.type!=='表达'?'<p class="stem">'+esc(c.en)+'</p>':!shown?'<details><summary>语块提示</summary>'+esc(hint)+'</details>':'')+'</section>'
+ if(!shown)return html+btn('cc:show',listen?'对照原文':'查看参考表达','primary wide')+'</main>'
+ return html+'<small>参考表达　·　其他自然说法也可以</small><div class="row"><p class="stem">'+esc(answer)+'</p>'+((listen||mode==='recite')?play(ex.audio):'')+'</div>'+
+ (scene?note(hint)+note('回想有哪些表达能直接说出来。这里只记录本次情景表现。'):note(listen?ex.zh:c.en)+note(c.usage))+
+ btn('cc:again','再说一次','link wide')+grade+'</main>'
+}
+async function chunkAction(x,y){
+ let c=C[flow.id],{mode,id,ix}=flow
+ const open=(obj,m)=>{flow={...flow,id:obj.id,mode:m,shown:false,ix:s.logs.filter(l=>l.id===obj.id&&l.mode===m).length%3}}
+ switch(x){
+ case 'grammar':grammarPractice=!grammarPractice;break
+ case 'home':flow={};break
+ case 'intent':flow={intent:intents[y]};break
+ case 'read':open(C[y],'readC');break
+ case 'due':{
+ let a=cStats().due.map(d=>d.id)
+ if(a.length){flow={batch:a.slice(1),due:true};open(C[a[0]],nextMode(C[a[0]]))}
+ break}
+ case 'run':{
+ let a=[...chunks].sort((a,b)=>s.logs.filter(l=>l.mode===y&&l.id===a.id).length-s.logs.filter(l=>l.mode===y&&l.id===b.id).length||Number(!level(a))-Number(!level(b)))
+ flow={batch:a.slice(1,5).map(o=>o.id),origin:'train'};page='ch';open(a[0],y);break}
+ case 'scene':flow={origin:'train'};page='ch';open(C[y],'scene');break
+ case 'exit':if(flow.single){open(c,'readC');flow.single=false}
+ else{page=flow.origin||'ch';flow={intent:flow.intent}}break
+ case 'try':flow.single=true;open(c,y);break
+ case 'audio':return audio.play(examples(c).map(e=>e.audio),s)
+ case 'show':flow.shown=true;break
+ case 'again':flow.shown=false;break
+ case 'level':{
+ let next={...s,levels:{...s.levels,[id]:+y}}
+ await save(next);s=next;toast('已更新自评');break}
+ case 'grade':{
+ if(!c||(!flow.shown&&mode!=='readC'))return
+ loading=true
+ try{
+ let r=+y,time=Date.now(),key=id+':chunk',n=level(c),cap={readC:1,listenC:2,recite:3,swap:4,produce:4,scene:0}[mode]
+ let updated=r>=3?Math.max(n,cap):r===1&&cap>=3?Math.min(n,cap-1):n
+ let active=cap>=3||c.ids,base=s.cards[key],record=groupSchedule(base,s.ret,4,new Date(time))[r]
+ let card=!active&&base?base:record.card
+ let e={id,key,mode,time,track:'ch',day:day(time),rating:r,new:!base,due:card.due,fsrs:card===base?undefined:record.log,example:['recite','listenC'].includes(mode)?examples(c)[ix].id:undefined}
+ let next={...s,levels:c.ids?s.levels:{...s.levels,[id]:updated},cards:{...s.cards,[key]:card},errors:{...s.errors,[key]:card===base?s.errors[key]||0:r===1?time:0}}
+ await save(next,e);s=next;s.logs.push(e)
+ let k=flow.batch?.shift()
+ if(k)open(C[k],flow.due?nextMode(C[k]):mode)
+ else{page=flow.origin||'ch';flow={intent:flow.intent};toast(c.ids?'已记录情景自评':'已记录 · '+mark(c))}
+ }finally{loading=false}
+ break}
+ }
+ render()
+}
+
 function training(){
+ if(!grammarPractice)return chunkPractice()
  const arr=sorted.filter(u=>u.tasks&&(!drillScope||u.kind===drillScope)&&!s.skip[u.id])
  const count=arr.filter(u=>wrong(u.id)).length
- return '<main class="trainingPage"><h2>专项训练</h2><div class="row">'+select('drillScope',groups,drillScope).replace('<select ','<select aria-label="训练范围" ')+select('drillAmount',{5:'5 题',10:'10 题',20:'20 题',50:'50 题'},drillAmount).replace('<select ','<select aria-label="训练题量" ')+'</div>'+
+ return '<main class="trainingPage">'+btn('cc:grammar','‹　语块训练','link')+'<h2>语法与句型</h2><div class="row">'+select('drillScope',groups,drillScope).replace('<select ','<select aria-label="训练范围" ')+select('drillAmount',{5:'5 题',10:'10 题',20:'20 题',50:'50 题'},drillAmount).replace('<select ','<select aria-label="训练题量" ')+'</div>'+
  Object.entries(drills).map(([key,text])=>btn('quick:'+key,'<span>'+modes[key]+'<small>'+text+'</small></span><i>›</i>','exerciseRow')).join('')+
  (count?btn('quick:errors','错题重练 · '+count+' 个单元','outline wide'):'')+
  btn('practice','自选范围与难度','link wide')+note('每题自评后更新复习计划。题量不足时按可用单元数练习。')+'</main>'
@@ -262,7 +360,7 @@ function calendar(){
 }
 function history(){
  let a=s.logs.filter(l=>!historyDay||l.day===historyDay).reverse()
- return '<main>'+btn('profile','返回我的','link')+'<h2>'+(historyDay||'全部答题记录')+'</h2>'+note(a.length+' 次作答')+a.slice(0,limit).map(l=>'<div class="record"><small>'+new Date(l.time).toLocaleString('zh-CN')+' · '+esc(modes[l.mode])+' · '+esc(ratings[l.rating])+'</small><h3>'+esc(U[l.id]?.en||l.id)+'</h3>'+field('题目',T[l.task]?.q||E[l.example]?.en)+field('作答',l.input)+field('参考',T[l.task]?.ans||(l.mode==='meaning'?U[l.id]?.zh:l.mode==='blank'?U[l.id]?.gaps?.[l.example]:U[l.id]?.en))+field('下次复习',new Date(l.due).toLocaleString('zh-CN'))+'</div>').join('')+(a.length>limit?btn('more','继续显示','link wide'):'')+'</main>'
+ return '<main>'+btn('profile','返回我的','link')+'<h2>'+(historyDay||'全部答题记录')+'</h2>'+note(a.length+' 次作答')+a.slice(0,limit).map(l=>'<div class="record"><small>'+new Date(l.time).toLocaleString('zh-CN')+' · '+esc(modes[l.mode])+' · '+esc(ratings[l.rating])+'</small><h3>'+esc(C[l.id]?.en||U[l.id]?.en||l.id)+'</h3>'+field('题目',T[l.task]?.q||(l.mode==='recite'?E[l.example]?.zh:l.mode==='swap'?C[l.id]?.swap:C[l.id]?.prompt||E[l.example]?.en))+field('作答',l.input)+field('参考',T[l.task]?.ans||(l.mode==='swap'?C[l.id]?.model:E[l.example]&&l.track==='ch'?E[l.example].en:C[l.id]?.answer||C[l.id]?.en)||(l.mode==='meaning'?U[l.id]?.zh:l.mode==='blank'?U[l.id]?.gaps?.[l.example]:U[l.id]?.en))+field('下次复习',new Date(l.due).toLocaleString('zh-CN'))+'</div>').join('')+(a.length>limit?btn('more','继续显示','link wide'):'')+'</main>'
 }
 const packs=()=>Object.entries(A.packs)
 const cleanup={
@@ -334,37 +432,37 @@ function resources(){
  '<div class="row"><b>chance · 学习播放器</b>'+play(W['w-chance'].audio)+'</div>'+
  '<h3>系统播放器试听 · 原音 1×</h3><p id="probeMsg" class="muted">正在准备发音…</p><audio id="probe" controls playsinline style="width:100%"></audio><p>已下载 '+audio.mb(local)+' / '+audio.mb(total)+'</p><progress max="'+total+'" value="'+local+'"></progress>'+
  (total===local?note('全部音频包已下载'):btn('download:all','下载全部音频','primary wide'))+
- packs().map(([k,p])=>'<div class="row item"><div>'+audio.names[k]+'<br><small>'+p.count+' 段 · '+audio.mb(p.size)+'</small><div id="dl-'+k+'"></div></div>'+(audio.saved.has(p.path)?btn('remove:'+k,'已下载 · 删除','link'):btn('download:'+k,icon('download')+' 下载','link'))+'</div>').join('')+note('共享音频只存一份。单包可能引用其他词表的例句，完全离线请下载全部。未下载时按需读取当前片段。删除音频不会删除学习记录。')+'</main>'
+ note('语块例句分布在实用句型、搭配与短语、高频动词、形容词与副词四个包。')+packs().map(([k,p])=>'<div class="row item"><div>'+audio.names[k]+'<br><small>'+p.count+' 段 · '+audio.mb(p.size)+'</small><div id="dl-'+k+'"></div></div>'+(audio.saved.has(p.path)?btn('remove:'+k,'已下载 · 删除','link'):btn('download:'+k,icon('download')+' 下载','link'))+'</div>').join('')+note('共享音频只存一份。单包可能引用其他词表的例句，完全离线请下载全部。未下载时按需读取当前片段。删除音频不会删除学习记录。')+'</main>'
 }
 function voiceOptions(){
  return '<h3>发音</h3><label>点开词条自动发音'+select('autovoice',{on:'开启',off:'关闭'},s.autovoice||'on')+'</label><label>播放方式'+select('player',{media:'系统播放器',effectOptIn:'短音效（实验）'},s.player==='effectOptIn'?'effectOptIn':'media')+'</label>'+note(s.player==='effectOptIn'?'部分 iPhone 在短音效模式下可能无声。若听不到，请切回系统播放器。':'系统播放器可能显示在灵动岛。')+'<div class="row"><span>试听 · chance</span>'+play(W['w-chance'].audio)+'</div>'
 }
 function profile(){
- return '<main><h2>我的</h2><div class="row"><b>今日学习</b>'+btn('history','答题记录','link')+'</div>'+['g','p','v'].map(k=>{
+ return '<main><div class="row"><h2>我的</h2>'+btn('nav:lib','知识库','link')+'</div><div class="row"><b>今日学习</b>'+btn('history','答题记录','link')+'</div>'+cRow('nav:ch','语块','已自评 '+chunks.filter(c=>level(c)).length+' / 20　到期 '+cStats().due.length+'　今日作答 '+s.logs.filter(l=>l.track==='ch'&&l.day===day()).length)+['g','p','v'].map(k=>{
  let st=stats(k),a=s.logs.filter(l=>belongs(l,k))
  return '<div class="row item">'+btn('nav:'+k,labels[k]+'<br><small>新学 '+countText(k,st.done)+'　到期 '+st.due.length+'　累计作答 '+a.length+' 次</small>')+'</div>'}).join('')+
  calendar()+'<h3>学习计划</h3><label>单词新学'+select('wordLimit',{free:'不限量',fixed:'每日定量'},s.wordLimit||'free')+'</label>'+['v','g','ret'].map((k,i)=>k==='v'&&unlimited(k)?'':'<label>'+['每日新词义与搭配','每日新语法与辨析','目标记忆保持率 (%)'][i]+'<input id="'+k+'" type="number" min="'+(i===2?75:1)+'" max="'+(i===2?97:100)+'" value="'+s[k]+'"></label>').join('')+
  note('句型不限量，语法和句型分别复习。FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
  '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>配色'+select('palette',{mist:'青雾',sand:'暖砂',blue:'远海'},s.palette||'mist')+'</label><label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+
  voiceOptions()+btn('storage','存储管理','wide outline')+btn('packs','离线资源与音频管理','wide outline')+note(offline)+'<h3>学习数据</h3>'+note('仅保存在此浏览器。请定期备份，在切换设备、清理缓存或重新安装前导出。')+
- '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.7.0 · 个人学习版')+'</main>'
+ '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.8.0 · 个人学习版')+'</main>'
 }
 function detail(){
  let u=U[focusId]
- return shore+'<main class="entry lookup">'+ib('back','back',back==='study'?'返回答题':'返回知识库','goBack')+lesson(u,true)+(back==='study'?btn('back','返回答题','primary wide'):btn('train:'+u.id,u.tasks?'单元练习 · 8 题':'练习此卡','primary wide'))+'</main>'
+ return shore+'<main class="entry lookup">'+ib('back','back',back==='study'?'返回答题':back==='ch'?'返回语块':'返回知识库','goBack')+lesson(u,true)+(back==='ch'?btn('back','返回语块','primary wide'):back==='study'?btn('back','返回答题','primary wide'):btn('train:'+u.id,u.tasks?'单元练习 · 8 题':'练习此卡','primary wide'))+'</main>'
 }
 function render(reset=true){
  const y=window.scrollY
- const content=({study,detail,lib:library,me:profile,history,storage,train:training,packs:resources})[page]()
- const focus=page==='study'&&(special||cur?.reveal)||page==='detail'&&back==='study'
- app.classList.toggle('immersive',!!focus);app.classList.toggle('reading',page==='study'||page==='detail');app.classList.toggle('lookupPage',page==='detail')
+ const content=({ch:chunkPage,study,detail,lib:library,me:profile,history,storage,train:training,packs:resources})[page]()
+ const focus=page==='ch'&&flow.id||page==='study'&&(special||cur?.reveal)||page==='detail'&&back==='study'
+ app.classList.toggle('immersive',!!focus);app.classList.toggle('reading',page==='ch'||page==='study'||page==='detail');app.classList.toggle('lookupPage',page==='detail'||page==='ch')
  app.classList.toggle('still',!reset)
  app.innerHTML=content+(focus?'':nav())
  theme();if(page==="storage")meter();audio.warm();if(page==="packs")audio.probe();window.scrollTo(0,reset?0:y)
 }
 function navigate(k){
  if(page==='study'&&!special&&cur&&!cur.reveal)suspended.set(track,{queue,cur,day:day()})
- tab=k;special=null;hidden=false
+ flow={};tab=k;special=null;hidden=false
  if(k==='v'||k==='g'||k==='p'){track=k;page='study'
  const resume=suspended.get(k);suspended.delete(k)
  if(resume&&resume.day===day()&&!s.skip[resume.cur.u.id]&&(!resume.cur.task||resume.queue==='due'||!studied(resume.cur.u.id))&&
@@ -418,6 +516,7 @@ async function action(b){
  let [act,x,y]=b.dataset.a.split(':'),u=U[x]||cur?.u
  if(loading)return
  if(!['play','speed','all','blind','reveal','star','hard'].includes(act))audio.stop()
+ if(act==='cc')return chunkAction(x,y)
  switch(act){
  case 'close':sheet.close();break
  case 'nav':if(page==='study'&&tab===x)break;navigate(x);break
@@ -546,7 +645,7 @@ async function boot(){
  sorted=order()
  await audio.init(A,toast)
  audio.setGuard(s.guard)
- navigate('g')
+ navigate('ch')
  try{
  if(!('serviceWorker'in navigator))throw Error()
  const registration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
