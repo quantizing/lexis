@@ -435,7 +435,7 @@ function resources(){
  note('语块例句分布在实用句型、搭配与短语、高频动词、形容词与副词四个包。')+packs().map(([k,p])=>'<div class="row item"><div>'+audio.names[k]+'<br><small>'+p.count+' 段 · '+audio.mb(p.size)+'</small><div id="dl-'+k+'"></div></div>'+(audio.saved.has(p.path)?btn('remove:'+k,'已下载 · 删除','link'):btn('download:'+k,icon('download')+' 下载','link'))+'</div>').join('')+note('共享音频只存一份。单包可能引用其他词表的例句，完全离线请下载全部。未下载时按需读取当前片段。删除音频不会删除学习记录。')+'</main>'
 }
 function voiceOptions(){
- return '<h3>发音</h3><label>点开词条自动发音'+select('autovoice',{on:'开启',off:'关闭'},s.autovoice||'on')+'</label><label>播放方式'+select('player',{media:'系统播放器',effectOptIn:'短音效（实验）'},s.player==='effectOptIn'?'effectOptIn':'media')+'</label>'+note(s.player==='effectOptIn'?'部分 iPhone 在短音效模式下可能无声。若听不到，请切回系统播放器。':'系统播放器可能显示在灵动岛。')+'<div class="row"><span>试听 · chance</span>'+play(W['w-chance'].audio)+'</div>'
+ return '<h3>发音</h3><label>点开词条自动发音'+select('autovoice',{on:'开启',off:'关闭'},s.autovoice||'on')+'</label><label>播放方式'+select('player',{media:'系统播放器',effectOptIn:'短音效 · Web Audio'},audio.effectMode(s)?'effectOptIn':'media')+'</label>'+note(audio.effectMode(s)?'单词、例句和连播均使用短音效。听不到时请关闭 iPhone 静音模式，再点下方试听。变速会改变音高。仍无声可切换系统播放器。':'系统播放器可能显示在灵动岛。想减少提示，请选短音效。')+'<div class="row"><span>试听 · chance</span>'+play(W['w-chance'].audio)+'</div>'
 }
 function profile(){
  return '<main><div class="row"><h2>我的</h2>'+btn('nav:lib','知识库','link')+'</div><div class="row"><b>今日学习</b>'+btn('history','答题记录','link')+'</div>'+cRow('nav:ch','语块','已自评 '+chunks.filter(c=>level(c)).length+' / 20　到期 '+cStats().due.length+'　今日作答 '+s.logs.filter(l=>l.track==='ch'&&l.day===day()).length)+['g','p','v'].map(k=>{
@@ -445,7 +445,7 @@ function profile(){
  note('句型不限量，语法和句型分别复习。FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
  '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>配色'+select('palette',{mist:'青雾',sand:'暖砂',blue:'远海'},s.palette||'mist')+'</label><label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+
  voiceOptions()+btn('storage','存储管理','wide outline')+btn('packs','离线资源与音频管理','wide outline')+note(offline)+'<h3>学习数据</h3>'+note('仅保存在此浏览器。请定期备份，在切换设备、清理缓存或重新安装前导出。')+
- '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.8.0 · 个人学习版')+'</main>'
+ '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.8.1 · 个人学习版')+'</main>'
 }
 function detail(){
  let u=U[focusId]

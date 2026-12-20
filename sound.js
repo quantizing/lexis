@@ -58,11 +58,11 @@ export function setGuard(value){
  const n=[0,15,30].includes(value)?value:15
  if(n===guard)return
  stop();guard=n
- for(const c of clips.values())URL.revokeObjectURL(c.url)
+ for(const c of clips.values())c.url&&URL.revokeObjectURL(c.url)
  clips.clear()
 }
 function clearClips(pack){
- for(const [key,c] of clips)if(atlas.index[key][0]===pack){URL.revokeObjectURL(c.url);clips.delete(key)}
+ for(const [key,c] of clips)if(atlas.index[key][0]===pack){c.url&&URL.revokeObjectURL(c.url);clips.delete(key)}
 }
 async function range(name,start,len){
  const p=atlas.packs[name]
@@ -83,14 +83,10 @@ function prepare(key){
  if(clips.has(key))return Promise.resolve(clips.get(key))
  if(pending.has(key))return pending.get(key)
  const job=range(...atlas.index[key]).then(raw=>{
-  const data=protectedClip(raw)
-  const url=URL.createObjectURL(new Blob([data],{type:'audio/mpeg'}))
-  const el=new Audio()
-  el.preload='auto';el.src=url;el.load()
-  const c={el,url,data,raw}
+  const c={raw}
   clips.set(key,c)
   if(clips.size>16)for(const [k,v] of clips){
-   if(v.el!==current&&k!==key){URL.revokeObjectURL(v.url);clips.delete(k);break}
+   if((!current||v.el!==current)&&k!==key){v.url&&URL.revokeObjectURL(v.url);clips.delete(k);break}
   }
   return c
  }).finally(()=>pending.delete(key))
@@ -107,6 +103,7 @@ function session(type='playback'){
 }
 export function stop(){
  seq++
+ session("auto")
  cancel?.();cancel=null
  if(current){current.pause();current=null}
  if(source){try{source.stop()}catch{}source=null}
@@ -114,10 +111,12 @@ export function stop(){
 }
 export function rate(speed){
  if(current)current.playbackRate=speed
+ if(source)source.playbackRate.value=speed
 
 }
 function native(c,s,player){
- const a=current=player||c.el
+ c.url??=URL.createObjectURL(new Blob([protectedClip(c.raw)],{type:'audio/mpeg'}))
+ const a=current=player||(c.el??=new Audio())
  return new Promise((resolve,reject)=>{
   let timer
   function done(err){
@@ -144,12 +143,18 @@ function resume(){
  return Promise.race([ctx.resume().then(()=>ctx.state==='running'),new Promise(ok=>setTimeout(()=>ok(false),800))]).catch(()=>false)
  }catch{return Promise.resolve(false)}
 }
-async function effect(c,turn){
- const buf=await ctx.decodeAudioData(c.data.slice(0))
+async function effect(c,turn,speed=1){
+ const buf=c.buffer??=await ctx.decodeAudioData(c.raw.slice(0))
  if(turn!==seq)return
  if(ctx.state!=='running')throw Error('音效暂停')
+ let padded=buf
+ if(guard){
+  const offset=Math.round(guard*.024*buf.sampleRate)
+  padded=ctx.createBuffer(buf.numberOfChannels,buf.length+offset,buf.sampleRate)
+  for(let i=0;i<buf.numberOfChannels;i++)padded.getChannelData(i).set(buf.getChannelData(i),offset)
+ }
  const node=source=ctx.createBufferSource()
- node.buffer=buf;node.connect(ctx.destination)
+ node.buffer=padded;node.playbackRate.value=speed;node.connect(ctx.destination)
  await new Promise((ok,no)=>{
  let timer
  function finish(err){
@@ -162,21 +167,22 @@ async function effect(c,turn){
  const abort=()=>{try{node.stop()}catch{}finish()}
  cancel=abort
  node.onended=()=>finish()
- timer=setTimeout(()=>finish(Error('播放中断')),buf.duration*1000+1800)
- try{node.start(0)}catch(e){finish(e)}
+ timer=setTimeout(()=>finish(Error('播放中断')),buf.duration*1000/.75+3000)
+ try{node.start()}catch(e){finish(e)}
  })
 }
 export async function refreshSaved(){
  stop()
- for(const c of clips.values())URL.revokeObjectURL(c.url)
+ for(const c of clips.values())c.url&&URL.revokeObjectURL(c.url)
  clips.clear();mem.clear()
  saved=new Set(await read('sounds',undefined,'getAllKeys'))
 }
+export const effectMode=s=>s.player==='effectOptIn'||(s.player!=='media'&&(/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))
 export async function play(list,s){
  document.querySelector('#probe')?.pause()
  stop()
- const short=s.player==='effectOptIn'&&s.speed===1&&list.length===1
- session(short?'transient':'playback')
+ const short=effectMode(s)
+ session(short?'auto':'playback')
  const ready=short?resume():null
  let turn=seq,player
  try{
@@ -186,18 +192,16 @@ export async function play(list,s){
   buttons.forEach(b=>b.classList.add('playing'))
   const c=clips.get(key)||await prepare(key)
   if(turn!==seq)return
-  let played=false
-  if(short&&await ready&&turn===seq){
-   try{await effect(c,turn);played=true}catch{}
-  }
-  if(turn!==seq)return
-  if(!played){
-  if(short)session()
+  if(short){
+   if(!await ready)throw Error('请再点一次或在「我的」切换系统播放器')
+   if(turn!==seq)return
+   await effect(c,turn,s.speed)
+  }else{
   try{await native(c,s,player);player=current}
   catch(e){
    if(turn!==seq)return
    if(e.name==='NotAllowedError')throw Error('发音已就绪，请再点一次播放')
-   if(short||s.speed!==1||!await resume())throw e
+   if(s.speed!==1||!await resume())throw e
    if(turn===seq)await effect(c,turn)
   }
   }
@@ -207,7 +211,7 @@ export async function play(list,s){
  }catch(e){
  if(turn!==seq)return
  stop();cb(navigator.onLine?'播放失败 · '+e.message:'请检查是否已下载对应音频 · '+e.message)
- }finally{if(short&&turn===seq)session('auto')}
+ }finally{if(turn===seq){current=null;session('auto')}}
 }
 export async function probe(){
  const a=document.querySelector('#probe'),msg=document.querySelector('#probeMsg')
