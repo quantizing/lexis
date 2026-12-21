@@ -206,23 +206,48 @@ const intents=unique(chunks.map(c=>c.intent))
 const levels=['未自评','读懂','听懂','主动回忆','灵活构句','真实交流']
 const level=c=>[1,2,3,4,5].includes(s.levels?.[c.id])?s.levels[c.id]:0
 const mark=c=>level(c)?'L'+level(c)+' · '+levels[level(c)]:'未自评'
-const cStats=()=>queues(s,chunks,'ch')
+const cStats=()=>{const q=queues(s,chunks,'ch');q.pool=q.pool.filter(c=>level(c)<5);return q}
 const cRow=(action,title,desc='')=>btn(action,'<span>'+esc(title)+(desc?'<small>'+esc(desc)+'</small>':'')+'</span><i>›</i>','exerciseRow')
 const examples=c=>U[c.source].examples.slice(0,3).map(k=>E[k])
 let flow={},grammarPractice=false
+const cHeader=()=>'<div class="row"><b class="eyebrow">LEXIS　/　语块</b>'+btn('cc:list','全部语块　'+icon('lib'),'link')+'</div>'
 function directory(){
- let {pool,due}=cStats(),chosen=flow.intent,items=chunks.filter(c=>c.intent===chosen)
- if(chosen)return '<main class="chunks">'+btn('cc:home','‹　全部意图','link')+'<h2>'+chosen+'</h2>'+items.map(c=>cRow('cc:read:'+c.id,c.en,c.zh+'　·　'+c.type+'　·　'+mark(c))).join('')+'</main>'
- return shore+'<main class="chunks"><div class="row"><b class="eyebrow">LEXIS　/　CHUNKS</b>'+ib('nav:lib','lib','知识库')+'</div>'+
- '<div class="lead"><small>'+(due.length?'到期复习　·　'+due.length:pool.length?'下一组表达　/　'+pool[0].intent:'自由练习')+'</small><h1>'+(due.length?'试着说出来':pool[0]?.zh||'换个场景说')+'</h1>'+
- btn(due.length?'cc:due':pool.length?'cc:read:'+pool[0].id:'nav:train',due.length?'开始复习':pool.length?'学习语块':'情景输出','primary')+'</div>'+
- '<div class="row caption">按表达意图浏览<small>20 个语块</small></div>'+intents.map((t,i)=>cRow('cc:intent:'+i,t+'　'+chunks.filter(c=>c.intent===t).length)).join('')+'</main>'
+ const {pool,due}=cStats(),chosen=flow.intent
+ if(flow.catalog){
+  const list=chosen?chunks.filter(c=>c.intent===chosen):chunks
+  return '<main class="chunks">'+btn(chosen?'cc:list':'cc:home',chosen?'‹　全部语块':'‹　回到学习','link')+'<h2>'+(chosen||'按表达意图浏览')+'</h2>'+
+  (chosen?list.map(c=>cRow('cc:read:'+c.id,c.en,c.zh+'　·　'+c.type+'　·　'+mark(c))).join(''):intents.map((t,i)=>{
+   let group=chunks.filter(c=>c.intent===t)
+   return cRow('cc:intent:'+i,t,group.map(c=>c.zh).join(' · '))
+  }).join(''))+'</main>'
+ }
+ if((!due.length||flow.fresh)&&pool.length)return reading(pool[0],true)
+ return shore+'<main class="chunks">'+cHeader()+'<section class="lead"><small>'+(due.length?'到期复习　/　'+due.length+' 个语块':'暂无新语块')+'</small><h1>'+(due.length?C[due[0].id].intent:'换个情景说')+'</h1>'+
+ note(due.length?'先看情景或中文，试着说出整句。':'挑一个日常场景，把学过的表达连起来。')+
+ btn(due.length?'cc:due':'cc:scenes',due.length?'开始复习':'选择情景','primary')+(pool.length?btn('cc:fresh','先学新语块','link wide'):'')+'</section></main>'
+}
+function reading(c,home=false){
+ const [first,...rest]=examples(c),action=(a,t,cl='link')=>btn('cc:'+a+':'+c.id,t,cl)
+ const more=rest.map(e=>example(e,U[c.source])).join('')+action('audio','连播三句')+cRow('detail:'+c.grammar,'关联语法 · '+U[c.grammar].zh)
+ return shore+'<main class="chunks reader '+(home?'atHome':'')+'">'+(home?cHeader():'<div class="row">'+ib('cc:exit','back','返回')+'<small>'+c.intent+'</small>'+btn('speed',s.speed+'×','link')+'</div>')+
+ '<section class="piece"><small>'+c.intent+'　/　'+c.type+(level(c)?'　·　'+mark(c):'')+'</small><h1>'+esc(c.en)+'</h1><b>'+c.zh+'</b><p>'+c.usage+'</p></section>'+
+ example(first,U[c.source])+'<details><summary>更多例句与语法</summary>'+more+'</details>'+
+ '<div class="stepbar">'+action('speak','试着说一句','primary')+action('options','其他练法')+'</div></main>'
+}
+function practiceNav(){
+ return '<div class="row"><h2>训练</h2>'+btn('cc:grammar',grammarPractice?'返回语块训练':'语法与句型 ›','link')+'</div>'
 }
 function chunkPractice(){
- return '<main class="chunks"><div class="row"><h2>语块训练</h2>'+btn('cc:grammar','语法与句型 ›','link')+'</div>'+
- [['produce','情景输出','根据交流目的，自由说一到两句'],['recite','主动回忆','从中文说出完整英文'],['swap','替换构句','换个内容，或用固定表达接话'],['listenC','听辨跟读','先听整句，再揭晓原文']].map(([k,t,d])=>cRow('cc:run:'+k,t,d)).join('')+
- '<h3>综合情景</h3>'+scenes.map((c,i)=>cRow('cc:scene:'+c.id,'0'+(i+1)+'　'+c.en,(+new Date(s.cards[c.id+':chunk']?.due)<=Date.now()?'到期复习　':'')+c.ids.filter(id=>level(C[id])).length+' / 3 已自评')).join('')+'</main>'
+ const learned=chunks.filter(c=>studied(c.id)||level(c)),n=learned.length
+ const list=scenes.map((c,i)=>cRow('cc:scene:'+c.id,'0'+(i+1)+'　'+c.en,(+new Date(s.cards[c.id+':chunk']?.due)<=Date.now()?'到期复习　':'')+c.ids.map(k=>C[k].zh).join(' · '))).join('')
+ if(flow.scenes)return '<main class="chunks">'+btn('cc:train','‹　返回训练','link')+'<h2>综合情景</h2>'+note('试着把三个表达连成一段话。')+list+'</main>'
+ return '<main class="chunks">'+practiceNav()+
+ (n?'<label>练习范围'+select('chunkScope',{seen:'学过的语块 · '+n,all:'全部语块 · 20'},practiceScope)+'</label>':'')+
+ note('每组 '+Math.min(5,n&&practiceScope==='seen'?n:20)+' 题，答完一题就保存。')+
+ [['recite','主动回忆','看中文，说出英文'],['listenC','听辨跟读','不看文字，听完再说'],['swap','替换构句','换个内容，或用固定表达接话'],['produce','情景输出','根据场景，自由说一到两句']].map(([k,t,d])=>cRow('cc:run:'+k,t,d)).join('')+
+ cRow('cc:scenes','综合情景','串起多个表达，连续说三句')+'</main>'
 }
+let practiceScope='seen'
 function nextMode(c){
  let n=level(c),last=s.logs.findLast(l=>l.id===c.id)
  if(last?.rating<=2)return 'recite'
@@ -232,16 +257,11 @@ function chunkPage(){
  let {id,mode,shown,ix=0}=flow,c=C[id]
  if(!c)return directory()
  let scene=!!c.ids,read=mode==='readC',listen=mode==='listenC',ex=scene?null:examples(c)[ix]
- let top='<div class="row">'+ib('cc:exit','back','返回')+'<small>'+(scene?'综合情景':mode==='swap'&&c.type==='表达'?'情景接话':modes[mode])+'</small>'+btn('speed',s.speed+'×','link')+'</div>'
- let title=t=>'<h1>'+esc(t)+'</h1>'
- let grade='<div class="grading">'+['没想起','有困难','做到了','很轻松'].map((t,i)=>btn('cc:grade:'+(i+1),read?['没读懂','有疑问','读懂了','很轻松'][i]:listen?['没听懂','有困难','听懂了','很轻松'][i]:t)).join('')+'</div>'
+ let top='<div class="row">'+ib('cc:exit','back','返回')+'<small>'+(flow.total?(flow.total-flow.batch.length)+' / '+flow.total+'　':'')+(scene?'综合情景':mode==='swap'&&c.type==='表达'?'情景接话':modes[mode])+'</small>'+btn('speed',s.speed+'×','link')+'</div>'
+ 
+ let grade='<div class="grading">'+['没想起','有困难','做到了','很轻松'].map((t,i)=>btn('cc:grade:'+(i+1),listen?['没听懂','有困难','听懂了','很轻松'][i]:t)).join('')+'</div>'
  let html=shore+'<main class="chunks test">'+top
- if(read)return html+'<div class="piece"><small>'+c.intent+'　/　'+c.type+'　·　'+mark(c)+'</small>'+title(c.en)+'<b>'+c.zh+'</b><p>'+c.usage+'</p></div>'+
- '<div class="row">'+btn('cc:audio','连播三句','link')+btn('cc:try:listenC','听辨跟读 ›','link')+'</div>'+
- examples(c).map(e=>example(e,U[c.source])).join('')+
- btn('cc:try:recite','主动回忆','primary wide')+btn('cc:try:swap',c.type==='表达'?'情景接话':'替换构句','link wide')+btn('cc:try:produce','情景输出','link wide')+
- cRow('detail:'+c.grammar,'关联语法 · '+U[c.grammar].zh)+
- '<details><summary>调整掌握层级</summary>'+note('按实际经历自评。仅在真实交流中自然用过，才选 L5。')+levels.map((t,i)=>btn('cc:level:'+i,(i?'L'+i+'　':'')+t,'rel wide')).join('')+'</details>'+grade+'</main>'
+ if(read)return reading(c)
  let q=listen?'听一遍，再跟读':mode==='recite'?ex.zh:mode==='swap'?c.swap:c.prompt
  let answer=listen||mode==='recite'?ex.en:mode==='swap'?c.model:c.answer
  let hint=scene?c.ids.map(k=>C[k].en).join('　/　'):c.en
@@ -250,7 +270,7 @@ function chunkPage(){
  if(!shown)return html+btn('cc:show',listen?'对照原文':'查看参考表达','primary wide')+'</main>'
  return html+'<small>参考表达　·　其他自然说法也可以</small><div class="row"><p class="stem">'+esc(answer)+'</p>'+((listen||mode==='recite')?play(ex.audio):'')+'</div>'+
  (scene?note(hint)+note('回想有哪些表达能直接说出来。这里只记录本次情景表现。'):note(listen?ex.zh:c.en)+note(c.usage))+
- btn('cc:again','再说一次','link wide')+grade+'</main>'
+ btn('cc:again','再说一次','link wide')+note('按刚才开口的感受自评，保存后继续。')+grade+'</main>'
 }
 async function chunkAction(x,y){
  let c=C[flow.id],{mode,id,ix}=flow
@@ -258,24 +278,40 @@ async function chunkAction(x,y){
  switch(x){
  case 'grammar':grammarPractice=!grammarPractice;break
  case 'home':flow={};break
- case 'intent':flow={intent:intents[y]};break
+ case 'intent':flow={catalog:true,intent:intents[y]};break
+ case 'list':flow={catalog:true};break
+ case 'fresh':flow={fresh:true};break
+ case 'scenes':flow={scenes:true};page=tab='train';grammarPractice=false;break
+ case 'train':flow={};break
+ case 'options':{
+ const obj=C[y]
+ return show('其他练法',cRow('cc:listenC:'+y,'听辨跟读')+cRow('cc:recite:'+y,'主动回忆')+cRow('cc:swap:'+y,obj.type==='表达'?'情景接话':'替换构句')+cRow('cc:produce:'+y,'情景输出')+cRow('cc:understand:'+y,'只记录理解程度')+
+ '<details><summary>调整掌握层级</summary>'+note('仅在真实交流中自然用过，才选 L5。')+levels.map((t,i)=>btn('cc:level:'+i+'-'+y,(i?'L'+i+'　':'')+t,'rel wide')).join('')+'</details>')}
+ case 'understand':return show('读懂这个语块了吗？',['没读懂','有疑问','读懂了','很轻松'].map((t,i)=>cRow('cc:record:'+(i+1)+'-'+y,t)).join(''))
+ case 'record':sheet.close();open(C[y.slice(2)],'readC');return chunkAction('grade',y[0])
+ case 'speak':case 'listenC':case 'recite':case 'swap':case 'produce':{
+ sheet.close();flow.single=true
+ open(C[y],x==='speak'?nextMode(C[y]):x)
+ if(x==='speak'&&flow.mode==='recite')flow.ix=1+s.logs.filter(l=>l.id===y&&l.mode==='recite').length%2
+ break}
  case 'read':open(C[y],'readC');break
  case 'due':{
  let a=cStats().due.map(d=>d.id)
- if(a.length){flow={batch:a.slice(1),due:true};open(C[a[0]],nextMode(C[a[0]]))}
+ if(a.length){flow={total:a.length,batch:a.slice(1),due:true};open(C[a[0]],nextMode(C[a[0]]))}
  break}
  case 'run':{
- let a=[...chunks].sort((a,b)=>s.logs.filter(l=>l.mode===y&&l.id===a.id).length-s.logs.filter(l=>l.mode===y&&l.id===b.id).length||Number(!level(a))-Number(!level(b)))
- flow={batch:a.slice(1,5).map(o=>o.id),origin:'train'};page='ch';open(a[0],y);break}
- case 'scene':flow={origin:'train'};page='ch';open(C[y],'scene');break
- case 'exit':if(flow.single){open(c,'readC');flow.single=false}
- else{page=flow.origin||'ch';flow={intent:flow.intent}}break
- case 'try':flow.single=true;open(c,y);break
- case 'audio':return audio.play(examples(c).map(e=>e.audio),s)
+ let seen=chunks.filter(c=>studied(c.id)||level(c))
+ let a=(practiceScope==='seen'&&seen.length?seen:[...chunks]).sort((a,b)=>s.logs.filter(l=>l.mode===y&&l.id===a.id).length-s.logs.filter(l=>l.mode===y&&l.id===b.id).length||Number(!level(a))-Number(!level(b)))
+ flow={total:Math.min(5,a.length),batch:a.slice(1,5).map(o=>o.id),origin:'train'};page='ch';open(a[0],y);break}
+ case 'scene':flow={origin:'train',scenes:true};page='ch';open(C[y],'scene');break
+ case 'exit':if(flow.single){flow=flow.catalog?{id,mode:'readC',catalog:true,intent:flow.intent}:{fresh:flow.fresh}}
+ else{page=flow.origin||'ch';flow={intent:flow.intent,catalog:flow.catalog,scenes:flow.scenes}}break
+ 
+ case 'audio':return audio.play(examples(C[y]).map(e=>e.audio),s)
  case 'show':flow.shown=true;break
  case 'again':flow.shown=false;break
  case 'level':{
- let next={...s,levels:{...s.levels,[id]:+y}}
+ sheet.close();let next={...s,levels:{...s.levels,[y.slice(2)]:+y[0]}}
  await save(next);s=next;toast('已更新自评');break}
  case 'grade':{
  if(!c||(!flow.shown&&mode!=='readC'))return
@@ -290,7 +326,7 @@ async function chunkAction(x,y){
  await save(next,e);s=next;s.logs.push(e)
  let k=flow.batch?.shift()
  if(k)open(C[k],flow.due?nextMode(C[k]):mode)
- else{page=flow.origin||'ch';flow={intent:flow.intent};toast(c.ids?'已记录情景自评':'已记录 · '+mark(c))}
+ else{let batch=flow.total;page=flow.origin||'ch';flow={intent:flow.intent,catalog:flow.catalog,scenes:flow.scenes};toast(batch?'已完成 '+batch+' 题':c.ids?'已记录情景自评':flow.catalog?'已记录 · '+c.zh:'已保存 · 下次复习约在 '+until(+new Date(card.due))+'后')}
  }finally{loading=false}
  break}
  }
@@ -301,7 +337,7 @@ function training(){
  if(!grammarPractice)return chunkPractice()
  const arr=sorted.filter(u=>u.tasks&&(!drillScope||u.kind===drillScope)&&!s.skip[u.id])
  const count=arr.filter(u=>wrong(u.id)).length
- return '<main class="trainingPage">'+btn('cc:grammar','‹　语块训练','link')+'<h2>语法与句型</h2><div class="row">'+select('drillScope',groups,drillScope).replace('<select ','<select aria-label="训练范围" ')+select('drillAmount',{5:'5 题',10:'10 题',20:'20 题',50:'50 题'},drillAmount).replace('<select ','<select aria-label="训练题量" ')+'</div>'+
+ return '<main class="trainingPage">'+practiceNav()+'<h3>语法与句型</h3><div class="row">'+select('drillScope',groups,drillScope).replace('<select ','<select aria-label="训练范围" ')+select('drillAmount',{5:'5 题',10:'10 题',20:'20 题',50:'50 题'},drillAmount).replace('<select ','<select aria-label="训练题量" ')+'</div>'+
  Object.entries(drills).map(([key,text])=>btn('quick:'+key,'<span>'+modes[key]+'<small>'+text+'</small></span><i>›</i>','exerciseRow')).join('')+
  (count?btn('quick:errors','错题重练 · '+count+' 个单元','outline wide'):'')+
  btn('practice','自选范围与难度','link wide')+note('每题自评后更新复习计划。题量不足时按可用单元数练习。')+'</main>'
@@ -360,7 +396,7 @@ function calendar(){
 }
 function history(){
  let a=s.logs.filter(l=>!historyDay||l.day===historyDay).reverse()
- return '<main>'+btn('profile','返回我的','link')+'<h2>'+(historyDay||'全部答题记录')+'</h2>'+note(a.length+' 次作答')+a.slice(0,limit).map(l=>'<div class="record"><small>'+new Date(l.time).toLocaleString('zh-CN')+' · '+esc(modes[l.mode])+' · '+esc(ratings[l.rating])+'</small><h3>'+esc(C[l.id]?.en||U[l.id]?.en||l.id)+'</h3>'+field('题目',T[l.task]?.q||(l.mode==='recite'?E[l.example]?.zh:l.mode==='swap'?C[l.id]?.swap:C[l.id]?.prompt||E[l.example]?.en))+field('作答',l.input)+field('参考',T[l.task]?.ans||(l.mode==='swap'?C[l.id]?.model:E[l.example]&&l.track==='ch'?E[l.example].en:C[l.id]?.answer||C[l.id]?.en)||(l.mode==='meaning'?U[l.id]?.zh:l.mode==='blank'?U[l.id]?.gaps?.[l.example]:U[l.id]?.en))+field('下次复习',new Date(l.due).toLocaleString('zh-CN'))+'</div>').join('')+(a.length>limit?btn('more','继续显示','link wide'):'')+'</main>'
+ return '<main>'+btn('stats','‹　学习记录','link')+'<h2>'+(historyDay||'全部答题记录')+'</h2>'+note(a.length+' 次作答')+a.slice(0,limit).map(l=>'<div class="record"><small>'+new Date(l.time).toLocaleString('zh-CN')+' · '+esc(modes[l.mode])+' · '+esc(ratings[l.rating])+'</small><h3>'+esc(C[l.id]?.en||U[l.id]?.en||l.id)+'</h3>'+field('题目',T[l.task]?.q||(l.mode==='recite'?E[l.example]?.zh:l.mode==='swap'?C[l.id]?.swap:C[l.id]?.prompt||E[l.example]?.en))+field('作答',l.input)+field('参考',T[l.task]?.ans||(l.mode==='swap'?C[l.id]?.model:E[l.example]&&l.track==='ch'?E[l.example].en:C[l.id]?.answer||C[l.id]?.en)||(l.mode==='meaning'?U[l.id]?.zh:l.mode==='blank'?U[l.id]?.gaps?.[l.example]:U[l.id]?.en))+field('下次复习',new Date(l.due).toLocaleString('zh-CN'))+'</div>').join('')+(a.length>limit?btn('more','继续显示','link wide'):'')+'</main>'
 }
 const packs=()=>Object.entries(A.packs)
 const cleanup={
@@ -369,8 +405,8 @@ const cleanup={
  learning:['清空学习数据','永久删除本机学习记录、复习进度、笔记、收藏、自建卡和设置。保留已下载的音频。建议先导出备份。']
 }
 function storage(){
- return '<main class="storage">'+btn('profile','返回我的','link')+'<h2>存储管理</h2><section id="meter">正在读取本机数据…</section>'+
- btn('packs','管理与下载音频','link wide')+
+ return '<main class="storage">'+btn('profile','返回我的','link')+'<h2>离线资源与存储</h2>'+cRow('packs','下载与管理音频','语块、语法与单词')+note(offline)+'<a href="./offline.html">检查离线启动</a><section id="meter">正在读取本机数据…</section>'+
+
  '<h3>释放空间</h3>'+btn('wipe:oldAudio','清理过期音频','rel wide')+btn('wipe:allAudio','删除全部音频','rel wide')+
  '<h3>学习数据</h3>'+note('只管理当前设备上的这份 Lexis。Safari 和主屏幕 App 可能各自保存数据。')+
  btn('backup','导出学习备份','outline wide')+btn('wipe:learning','清空学习数据','rel danger wide')+'</main>'
@@ -425,44 +461,77 @@ async function clearLocal(kind){
  }finally{loading=false}
 }
 
-function resources(){
- let total=packs().reduce((n,[k,p])=>n+p.size,0),local=packs().reduce((n,[k,p])=>n+(audio.saved.has(p.path)?p.size:0),0)
- return '<main>'+btn('profile','返回我的','link')+'<h2>离线资源</h2>'+note(offline)+'<a href="./offline.html">检查离线启动</a>'+
- '<label>首音保护'+select('guard',{0:'关闭',15:'标准 · 0.36 秒',30:'加长 · 0.72 秒'},[0,15,30].includes(s.guard)?s.guard:15)+'</label>'+note('在学习音频前加入短暂停顿，不改变语速。若开头仍不清楚，请选加长。')+
- '<div class="row"><b>chance · 学习播放器</b>'+play(W['w-chance'].audio)+'</div>'+
- '<h3>系统播放器试听 · 原音 1×</h3><p id="probeMsg" class="muted">正在准备发音…</p><audio id="probe" controls playsinline style="width:100%"></audio><p>已下载 '+audio.mb(local)+' / '+audio.mb(total)+'</p><progress max="'+total+'" value="'+local+'"></progress>'+
- (total===local?note('全部音频包已下载'):btn('download:all','下载全部音频','primary wide'))+
- note('语块例句分布在实用句型、搭配与短语、高频动词、形容词与副词四个包。')+packs().map(([k,p])=>'<div class="row item"><div>'+audio.names[k]+'<br><small>'+p.count+' 段 · '+audio.mb(p.size)+'</small><div id="dl-'+k+'"></div></div>'+(audio.saved.has(p.path)?btn('remove:'+k,'已下载 · 删除','link'):btn('download:'+k,icon('download')+' 下载','link'))+'</div>').join('')+note('共享音频只存一份。单包可能引用其他词表的例句，完全离线请下载全部。未下载时按需读取当前片段。删除音频不会删除学习记录。')+'</main>'
+function audioGroups(){
+ const packsFor=keys=>unique(keys.filter(Boolean).map(key=>A.index[key][0]))
+ const modules=grammar=>Object.values(D.units).filter(u=>!!u.tasks===grammar).flatMap(u=>[W[u.wid]?.audio,...u.examples.map(id=>E[id].audio)])
+ return {ch:packsFor(chunks.flatMap(c=>examples(c).map(e=>e.audio))),g:packsFor(modules(true)),v:packsFor(modules(false)),all:Object.keys(A.packs)}
 }
-function voiceOptions(){
- return '<h3>发音</h3><label>点开词条自动发音'+select('autovoice',{on:'开启',off:'关闭'},s.autovoice||'on')+'</label><label>播放方式'+select('player',{media:'系统播放器',effectOptIn:'短音效 · Web Audio'},audio.effectMode(s)?'effectOptIn':'media')+'</label>'+note(audio.effectMode(s)?'单词、例句和连播均使用短音效。听不到时请关闭 iPhone 静音模式，再点下方试听。变速会改变音高。仍无声可切换系统播放器。':'系统播放器可能显示在灵动岛。想减少提示，请选短音效。')+'<div class="row"><span>试听 · chance</span>'+play(W['w-chance'].audio)+'</div><small id="route" aria-live="polite">'+esc(audio.route()||'点击试听，查看实际播放方式')+'</small>'
+const missing=keys=>keys.filter(k=>!audio.saved.has(A.packs[k].path))
+const bytesFor=keys=>keys.reduce((sum,k)=>sum+A.packs[k].size,0)
+let transferProgress=''
+function resources(){
+ const groups=audioGroups(),total=bytesFor(groups.all),left=bytesFor(missing(groups.all))
+ return '<main class="chunks">'+btn('storage','‹　离线与存储','link')+'<h2>离线音频</h2>'+
+ note('已下载 '+audio.mb(total-left)+' / '+audio.mb(total)+'。共享录音只保存一次。')+
+ '<div id="progress" role="status">'+transferProgress+'</div>'+
+ Object.entries({ch:'语块',g:'语法与句型',v:'单词与搭配'}).map(([k,name])=>{
+ const need=missing(groups[k])
+ return '<div class="row item"><b>'+name+'</b>'+(need.length?btn('download:'+k,'下载 '+audio.mb(bytesFor(need)),'link'):'<small>可离线播放</small>')+'</div>'
+ }).join('')+(left?btn('download:all','下载全部剩余音频','primary wide'):'')+
+ '<details><summary>管理共享资源包</summary>'+note('删除后，相关模块需要联网播放。学习记录会保留。')+
+ packs().map(([k,p])=>'<div class="row item"><div>'+audio.names[k]+'<br><small>'+p.count+' 段 · '+audio.mb(p.size)+'</small></div>'+(audio.saved.has(p.path)?btn('remove:'+k,'删除','link'):btn('download:'+k,'下载','link'))+'</div>').join('')+'</details></main>'
+}
+async function downloadGroup(x){
+ if(audio.busy)return toast('正在下载，请稍候')
+ const keys=missing(audioGroups()[x]||[x]),total=bytesFor(keys)
+ if(!total)return
+ function progress(k,n){
+ const done=bytesFor(keys.slice(0,keys.indexOf(k)))+n
+ transferProgress=audio.names[k]+' · '+Math.floor(done/total*100)+'%<progress value="'+done+'" max="'+total+'"></progress>'
+ const el=$('#progress');if(el)el.innerHTML=transferProgress
+ }
+ progress(keys[0],0)
+ try{await audio.download(keys,progress);toast('下载完成，已校验')}
+ catch{toast('下载中断，已完成的资源包会保留')}
+ finally{transferProgress='';if(page==='packs'||page==='storage')render(false)}
 }
 function profile(){
- return '<main><div class="row"><h2>我的</h2>'+btn('nav:lib','知识库','link')+'</div><div class="row"><b>今日学习</b>'+btn('history','答题记录','link')+'</div>'+cRow('nav:ch','语块','已自评 '+chunks.filter(c=>level(c)).length+' / 20　到期 '+cStats().due.length+'　今日作答 '+s.logs.filter(l=>l.track==='ch'&&l.day===day()).length)+['g','p','v'].map(k=>{
+ return '<main class="chunks"><h2>我的</h2>'+
+ cRow('stats','学习记录','今天已作答 '+s.logs.filter(l=>l.day===day()).length+' 次')+
+ cRow('nav:lib','知识库','查词、查语法、收藏与错题')+
+ cRow('nav:v','单词学习','词义、拼写与搭配')+
+ '<h3>设置</h3>'+cRow('prefs','学习与外观')+cRow('voice','发音与语速')+cRow('storage','离线资源与存储')+cRow('data','备份与恢复')+
+ '<p><a href="./guide.html">使用说明</a></p>'+note('Lexis　0.9.0')+'</main>'
+}
+function section(title){return '<main class="chunks">'+btn('profile','‹　我的','link')+'<h2>'+title+'</h2>'}
+function data(){
+ return section('备份与恢复')+note('学习数据保存在此设备。换机或清理缓存前，请先导出备份。')+btn('backup','导出学习记录','primary wide')+btn('restore','从备份恢复','link wide')+'</main>'
+}
+
+function voice(){return section('发音与语速')+'<label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+'<label>首音保护'+select('guard',{0:'关闭',15:'标准 · 0.36 秒',30:'加长 · 0.72 秒'},[0,15,30].includes(s.guard)?s.guard:15)+'</label>'+note('在学习音频前加入短暂停顿，不改变语速。若开头仍不清楚，请选加长。')+'<label>点开词条自动发音'+select('autovoice',{on:'开启',off:'关闭'},s.autovoice||'on')+'</label><label>播放方式'+select('player',{media:'系统播放器',effectOptIn:'短音效 · Web Audio'},audio.effectMode(s)?'effectOptIn':'media')+'</label>'+note(audio.effectMode(s)?'单词、例句和连播均使用短音效。听不到时请关闭 iPhone 静音模式，再播放例句。变速会改变音高。仍无声可切换系统播放器。':'系统播放器可能显示在灵动岛。想减少提示，请选短音效。')+'</main>'}
+function records(){return section('学习记录')+'<div class="row"><b>今日学习</b>'+btn('history','答题记录','link')+'</div>'+cRow('nav:ch','语块','已自评 '+chunks.filter(c=>level(c)).length+' / 20　到期 '+cStats().due.length+'　今日作答 '+s.logs.filter(l=>l.track==='ch'&&l.day===day()).length)+['g','p','v'].map(k=>{
  let st=stats(k),a=s.logs.filter(l=>belongs(l,k))
  return '<div class="row item">'+btn('nav:'+k,labels[k]+'<br><small>新学 '+countText(k,st.done)+'　到期 '+st.due.length+'　累计作答 '+a.length+' 次</small>')+'</div>'}).join('')+
- calendar()+'<h3>学习计划</h3><label>单词新学'+select('wordLimit',{free:'不限量',fixed:'每日定量'},s.wordLimit||'free')+'</label>'+['v','g','ret'].map((k,i)=>k==='v'&&unlimited(k)?'':'<label>'+['每日新词义与搭配','每日新语法与辨析','目标记忆保持率 (%)'][i]+'<input id="'+k+'" type="number" min="'+(i===2?75:1)+'" max="'+(i===2?97:100)+'" value="'+s[k]+'"></label>').join('')+
+ calendar()+'</main>'}
+function prefs(){return section('学习与外观')+'<label>单词新学'+select('wordLimit',{free:'不限量',fixed:'每日定量'},s.wordLimit||'free')+'</label>'+['v','g','ret'].map((k,i)=>k==='v'&&unlimited(k)?'':'<label>'+['每日新词义与搭配','每日新语法与辨析','目标记忆保持率 (%)'][i]+'<input id="'+k+'" type="number" min="'+(i===2?75:1)+'" max="'+(i===2?97:100)+'" value="'+s[k]+'"></label>').join('')+
  note('句型不限量，语法和句型分别复习。FSRS 根据自评安排复习。保持率可设为 75% 至 97%，不代表口语水平。')+
- '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>配色'+select('palette',{mist:'青雾',sand:'暖砂',blue:'远海'},s.palette||'mist')+'</label><label>播放语速'+select('speed',{'0.75':'0.75×',1:'1×',1.25:'1.25×'},s.speed)+'</label>'+
- voiceOptions()+btn('storage','存储管理','wide outline')+btn('packs','离线资源与音频管理','wide outline')+note(offline)+'<h3>学习数据</h3>'+note('仅保存在此浏览器。请定期备份，在切换设备、清理缓存或重新安装前导出。')+
- '<div class="row">'+btn('backup','导出备份','outline')+btn('restore','恢复备份','outline')+'</div>'+'<p><a href="./guide.html">使用说明与资源</a></p>'+note('Lexis　0.8.2 · 个人学习版')+'</main>'
-}
+ '<label>外观'+select('theme',{auto:'跟随系统',light:'浅色',dark:'深色'},s.theme)+'</label><label>配色'+select('palette',{mist:'青雾',sand:'暖砂',blue:'远海'},s.palette||'mist')+'</label></main>'}
 function detail(){
  let u=U[focusId]
  return shore+'<main class="entry lookup">'+ib('back','back',back==='study'?'返回答题':back==='ch'?'返回语块':'返回知识库','goBack')+lesson(u,true)+(back==='ch'?btn('back','返回语块','primary wide'):back==='study'?btn('back','返回答题','primary wide'):btn('train:'+u.id,u.tasks?'单元练习 · 8 题':'练习此卡','primary wide'))+'</main>'
 }
 function render(reset=true){
  const y=window.scrollY
- const content=({ch:chunkPage,study,detail,lib:library,me:profile,history,storage,train:training,packs:resources})[page]()
+ const content=({ch:chunkPage,study,detail,lib:library,me:profile,history,storage,stats:records,data,prefs,voice,train:training,packs:resources})[page]()
  const focus=page==='ch'&&flow.id||page==='study'&&(special||cur?.reveal)||page==='detail'&&back==='study'
  app.classList.toggle('immersive',!!focus);app.classList.toggle('reading',page==='ch'||page==='study'||page==='detail');app.classList.toggle('lookupPage',page==='detail'||page==='ch')
  app.classList.toggle('still',!reset)
  app.innerHTML=content+(focus?'':nav())
- theme();if(page==="storage")meter();audio.warm();if(page==="packs")audio.probe();window.scrollTo(0,reset?0:y)
+ theme();if(page==="storage")meter();audio.warm();window.scrollTo(0,reset?0:y)
 }
 function navigate(k){
  if(page==='study'&&!special&&cur&&!cur.reveal)suspended.set(track,{queue,cur,day:day()})
- flow={};tab=k;special=null;hidden=false
+ flow={};if(k==='train')grammarPractice=false;tab=k;special=null;hidden=false
  if(k==='v'||k==='g'||k==='p'){track=k;page='study'
  const resume=suspended.get(k);suspended.delete(k)
  if(resume&&resume.day===day()&&!s.skip[resume.cur.u.id]&&(!resume.cur.task||resume.queue==='due'||!studied(resume.cur.u.id))&&
@@ -501,7 +570,7 @@ function audioPanel(){
  let u=cur?.u
  show('听辨与播放','<label>语速'+select('speedSheet',{'0.75':'0.75×','1':'1×','1.25':'1.25×'},s.speed)+'</label>'+
  (u?.examples.length?btn('blind:'+u.id,icon('listen')+' 隐藏文本听例句','wide outline')+btn('all:'+u.id,'连续播放本组','wide outline'):'')+
- (track==='v'?btn('hear','单词听辨训练','wide outline'):'')+btn('packs','离线资源','wide outline'))
+ (track==='v'?btn('hear','单词听辨训练','wide outline'):'')+btn('packs','离线音频','wide outline'))
 }
 function blind(id,i=0){
  let u=U[id],arr=u.examples.slice(0,u.tasks?2:undefined),x=E[arr[i]]
@@ -519,7 +588,7 @@ async function action(b){
  if(act==='cc')return chunkAction(x,y)
  switch(act){
  case 'close':sheet.close();break
- case 'nav':if(page==='study'&&tab===x)break;navigate(x);break
+ case 'nav':if(x==='lib'){form={kind:'',q:'',level:'',state:'',chapter:''};limit=35}if(page==='study'&&tab===x)break;navigate(x);break
  case 'queue':if(queue===x&&cur)break;queue=x;pick();render();break
  case 'oneMore':pick(true);render();break
  case 'quick':quick(x);break
@@ -540,7 +609,7 @@ async function action(b){
  case 'train':start(u.tasks?u.tasks.map(task=>({id:x,task})):[{id:x}],'单元练习');break
  case 'end':{
  const origin=special?.origin;special=null
- if(origin?.training){cur=null;navigate('train')}else if(origin){tab='lib';page=origin.id?'detail':'lib';if(origin.id)focusId=origin.id;render();window.scrollTo(0,origin.top||0)}
+ if(origin?.training){cur=null;page=tab='train';grammarPractice=true;render()}else if(origin){tab='lib';page=origin.id?'detail':'lib';if(origin.id)focusId=origin.id;render();window.scrollTo(0,origin.top||0)}
  else{cur=null;navigate(track)}
  break}
  case 'hear':start(list('v').filter(u=>u.wid&&!s.skip[u.id]).sort((a,b)=>(s.cards[a.id+':hear']?.reps||0)-(s.cards[b.id+':hear']?.reps||0)).slice(0,10).map(u=>({id:u.id,mode:'hear'})),'声音识别');break
@@ -579,19 +648,15 @@ async function action(b){
  if(!en||!zh){let inp=$(en?'#chinese':'#english');inp.placeholder='请在此填写必填内容';inp.focus();return}
  s.custom[id]={id,en,zh,kind,level:'自建',chapter:'个人卡片',v:1,meaning:$('#memo').value,examples:[],related:[]}
  await save(s);sorted=order();sheet.close();form={kind,q:'',state:'',level:'',chapter:''};render();break}
- case 'storage':page='storage';tab='me';render();break
+ case 'stats':case 'prefs':case 'voice':case 'data':case 'storage':page=act;tab='me';render();break
  case 'wipe':confirmClear(x);break
  case 'clear':await clearLocal(x);break
  case 'profile':navigate('me');break
  case 'packs':sheet.close();page='packs';tab='me';render();break
  case 'day':case 'history':historyDay=x||'';page='history';limit=35;render();break
  case 'month':month=new Date(month.getFullYear(),month.getMonth()+Number(x),1);render(false);break
- case 'download':
- if(audio.busy)return toast('正在下载，请稍候')
- b.textContent='下载中…'
- try{await audio.download(x,(k,n)=>{let el=$('#dl-'+k);if(el)el.innerHTML='<progress value="'+n+'" max="'+A.packs[k].size+'"></progress>'+Math.floor(n/A.packs[k].size*100)+'%'})
- toast('下载完成，已校验')}catch{toast('下载未完成，请检查网络和剩余存储后重试')}finally{if(page==='packs')render(false)}break
- case 'remove':show('删除「'+audio.names[x]+'」音频？',note('学习记录保持不变。')+btn('removeYes:'+x,'删除本地音频','outline wide'));break
+ case 'download':return downloadGroup(x)
+ case 'remove':show('删除「'+audio.names[x]+'」音频？',note('影响离线播放的模块有 '+Object.entries({ch:'语块',g:'语法与句型',v:'单词与搭配'}).filter(([k])=>audioGroups()[k].includes(x)).map(([,t])=>t).join('、')+'。学习记录保持不变。')+btn('removeYes:'+x,'删除本地音频','outline wide'));break
  case 'removeYes':await audio.remove(x);sheet.close();render(false);break
  case 'backup':backup();break
  case 'restore':$('#restore').click();break
@@ -608,6 +673,7 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',async e=>{
  const {id,value}=e.target
+ if(id==='chunkScope'){practiceScope=value;render(false);return}
  if(id==='drillScope'){drillScope=value;render(false);return}
  if(id==='drillAmount'){drillAmount=+value;return}
  if(id==='restore'){
@@ -627,7 +693,7 @@ document.addEventListener('change',async e=>{
  if(k==='player')audio.stop()
  if(k==='wordLimit')suspended.delete('v')
  if(k==="guard"){audio.setGuard(s.guard);audio.warm()}
- try{await save(s);if(page==='me')render(false);toast('已保存')}catch{toast('保存失败')}
+ try{await save(s);if(['prefs','voice'].includes(page))render(false);toast('已保存')}catch{toast('保存失败')}
  }
 })
 window.addEventListener('resize',()=>theme())
@@ -653,6 +719,6 @@ async function boot(){
  await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(reject,15000))])
  offline='应用与教材已缓存 · 音频需单独下载'
  }catch{offline='离线启动未就绪，请联网刷新。若仍提示，当前环境可能限制了 Service Worker。'}
- if(page==='packs'||page==='me'||page==='storage')render(false)
+ if(page==='storage')render(false)
 }
 boot().catch(e=>{console.error(e);app.innerHTML='<main><h2>Lexis</h2>未能载入教材或本地记录。请检查连接和浏览器存储权限。<p><a href="./">重新载入</a></p></main>'})
